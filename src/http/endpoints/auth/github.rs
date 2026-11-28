@@ -9,8 +9,8 @@ use crate::config::AppData;
 use crate::database::repository::{
     auth_tokens, developers, github_login_attempts, github_web_logins, refresh_tokens,
 };
-use crate::http::error::ApiError;
 use crate::http::endpoints::auth::TokensResponse;
+use crate::http::error::ApiError;
 use crate::http::response::ApiResponse;
 
 #[derive(Deserialize, ToSchema)]
@@ -20,22 +20,15 @@ struct PollParams {
 }
 
 #[derive(Deserialize, ToSchema)]
-struct TokenLoginParams {
-    token: String,
-}
-
-#[derive(Deserialize, ToSchema)]
 struct CallbackParams {
     code: String,
     state: String,
 }
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(start_github_web_login)
+    cfg.service(start_github_web_login)
         .service(github_web_callback)
         .service(poll_github_login)
-        .service(github_token_login)
         .service(start_github_login);
 }
 
@@ -249,44 +242,4 @@ pub async fn poll_github_login(
             payload: token.to_string(),
         }))
     }
-}
-
-/// Login using a GitHub personal access token
-#[utoipa::path(
-    tag = "auth",
-    request_body = TokenLoginParams,
-    responses(
-        (status = 200, description = "Login successful", body = inline(ApiResponse<String>)),
-        (status = 400, description = "Invalid access token")
-    )
-)]
-#[post("/login/github/token")]
-#[tracing::instrument(skip_all)]
-pub async fn github_token_login(
-    json: web::Json<TokenLoginParams>,
-    data: web::Data<AppData>,
-) -> Result<impl Responder, ApiError> {
-    let client = data.github_client();
-
-    let user = match client.get_user(&json.token).await {
-        Err(_) => client.get_installation(&json.token).await.map_err(|e| {
-            tracing::error!(error = ?e, "invalid access token");
-            ApiError::BadRequest("Invalid access token".to_owned())
-        })?,
-
-        Ok(u) => u,
-    };
-
-    let mut pool = data.db().acquire().await?;
-    let mut tx = pool.begin().await?;
-
-    let developer = developers::fetch_or_insert_github(user.id, &user.username, &mut tx).await?;
-    let token = auth_tokens::generate_token(developer.id, true, &mut tx).await?;
-
-    tx.commit().await?;
-
-    Ok(web::Json(ApiResponse {
-        error: "".to_string(),
-        payload: token.to_string(),
-    }))
 }
