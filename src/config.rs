@@ -9,7 +9,7 @@ use tokio::sync::mpsc::Sender;
 
 use crate::{
     auth::github::GithubClient,
-    dns::ValidateDnsResolver,
+    dns::{ValidateDnsResolver, validate_url},
     http::{self, response::ApiResponse},
     s3_worker::{QueuedS3Task, S3WorkerTask},
     storage::{LocalBackend, PrivateDisk, PublicDisk, S3Backend, S3Configuration},
@@ -104,7 +104,17 @@ impl AppDataBuilder {
 
     fn default_check_dns_http_client() -> Result<reqwest::Client, reqwest::Error> {
         reqwest::Client::builder()
+            .no_proxy()
             .dns_resolver(Arc::new(ValidateDnsResolver))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() > 5 {
+                    attempt.error("too many redirects")
+                } else if !validate_url(attempt.url()) {
+                    attempt.error("invalid url")
+                } else {
+                    attempt.follow()
+                }
+            }))
             .pool_max_idle_per_host(4)
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(10))
