@@ -5,7 +5,7 @@ use std::{
 
 use anyhow::Context;
 use moka::future::Cache;
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Sender, error::TrySendError};
 
 use crate::{
     auth::github::GithubClient,
@@ -420,9 +420,22 @@ impl AppData {
 
     pub(crate) fn send_s3_task(&self, task: S3WorkerTask) -> bool {
         let Some(sender) = self.s3_sender.get() else {
+            if self.cdn_storage.is_some() {
+                tracing::error!(?task, "Failed to send S3 task: worker not initialized");
+            }
             return false;
         };
         let request_id = http::REQUEST_ID.try_with(|id| *id).ok();
-        sender.try_send(QueuedS3Task { task, request_id }).is_ok()
+        match sender.try_send(QueuedS3Task { task, request_id }) {
+            Ok(()) => true,
+            Err(TrySendError::Full(t)) => {
+                tracing::error!(task = ?t.task, "Failed to send S3 task: channel full");
+                false
+            }
+            Err(TrySendError::Closed(t)) => {
+                tracing::error!(task = ?t.task, "Failed to send S3 task: worker closed");
+                false
+            }
+        }
     }
 }
