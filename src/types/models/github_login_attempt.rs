@@ -32,10 +32,4 @@ impl StoredLoginAttempt {
             self.created_at + Duration::from_secs(u64::try_from(self.expires_in).unwrap());
         now > exprire_time
     }
-
-    pub fn interval_passed(&self) -> bool {
-        let now = Utc::now();
-        let diff = (now - self.last_poll).num_seconds() as i32;
-        diff > self.interval
-    }
 }

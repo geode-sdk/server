@@ -1,6 +1,5 @@
 use crate::database::DatabaseError;
 use crate::types::models::github_login_attempt::StoredLoginAttempt;
-use chrono::Utc;
 use sqlx::PgConnection;
 use sqlx::types::ipnetwork::IpNetwork;
 use uuid::Uuid;
@@ -98,20 +97,36 @@ pub async fn create(
 }
 
 #[tracing::instrument(skip_all)]
-pub async fn poll_now(uuid: Uuid, conn: &mut PgConnection) -> Result<(), DatabaseError> {
-    let now = Utc::now();
-    sqlx::query!(
-        "UPDATE github_login_attempts
-        SET last_poll = $1
-        WHERE uid = $2",
-        now,
+pub async fn try_poll(uuid: Uuid, conn: &mut PgConnection) -> Result<bool, DatabaseError> {
+    let res = sqlx::query!(
+        r#"UPDATE github_login_attempts
+        SET last_poll = NOW()
+        WHERE uid = $1
+            AND last_poll + MAKE_INTERVAL(secs => "interval") < NOW()"#,
         uuid
     )
     .execute(conn)
     .await
     .inspect_err(|e| tracing::error!("{:?}", e))?;
 
-    Ok(())
+    Ok(res.rows_affected() == 1)
+}
+
+#[tracing::instrument(skip_all)]
+pub async fn slow_down(uuid: Uuid, new_interval: Option<i32>, conn: &mut PgConnection) -> Result<Option<i32>, DatabaseError> {
+    sqlx::query_scalar!(
+        r#"UPDATE github_login_attempts
+        SET "interval" = GREATEST("interval", COALESCE($2, "interval" + 5)),
+            last_poll = NOW()
+        WHERE uid = $1
+        RETURNING "interval""#,
+        uuid,
+        new_interval
+    )
+    .fetch_optional(conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))
+    .map_err(|e| e.into())
 }
 
 #[tracing::instrument(skip_all)]
