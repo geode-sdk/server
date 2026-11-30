@@ -325,6 +325,7 @@ async fn upload_mod(
     // upload logo if not migrating mods
     if !is_migration && let Err(e) = upload_mod_logo(data, mod_id, None, &mut db).await {
         tracing::error!(error = ?e, "failed to upload mod logo");
+        return Err(e);
     }
 
     tracing::info!(url = %public_url, "uploaded mod");
