@@ -1,4 +1,4 @@
-use crate::database::DatabaseError;
+use crate::database::{DatabaseError, SqlxErrorExt};
 use crate::email::blocklist::ApprovedEmailAddress;
 use crate::types::api::PaginatedData;
 use crate::types::models::developer::{Developer, DeveloperBan, DeveloperEmailLogin, ModDeveloper};
@@ -626,25 +626,33 @@ pub async fn get_bans(
     .map_err(|e| e.into())
 }
 
+#[derive(thiserror::Error, Debug)]
+pub enum FinalizeEmailSetupError {
+    #[error("this account already configured email login")]
+    AlreadyConfigured,
+    #[error("this email address is taken")]
+    EmailTaken,
+    #[error("database error")]
+    Database(DatabaseError),
+}
+
 #[tracing::instrument(skip_all, fields(developer_id = %id))]
 pub async fn finalize_email_setup(
     id: i32,
     email: &ApprovedEmailAddress,
     password: &str,
     conn: &mut PgConnection,
-) -> Result<(), DatabaseError> {
+) -> Result<(), FinalizeEmailSetupError> {
+    const LOGIN_INFO_PKEY: &str = "developer_login_info_pkey";
+    const LOGIN_INFO_EMAIL_IDX: &str = "developer_login_info_email_lower_idx";
+
     let verified_at = Utc::now();
     let email_str = email.email().to_string().to_lowercase();
 
     sqlx::query!(
         "INSERT INTO developer_login_info
         (developer_id, email, email_verified_at, password)
-        VALUES ($1, $2, $3, $4)
-        ON CONFLICT (developer_id)
-        DO UPDATE
-            SET email = EXCLUDED.email,
-                email_verified_at = EXCLUDED.email_verified_at,
-                password = EXCLUDED.password",
+        VALUES ($1, $2, $3, $4)",
         id,
         &email_str,
         verified_at,
@@ -652,7 +660,11 @@ pub async fn finalize_email_setup(
     )
     .execute(&mut *conn)
     .await
-    .inspect_err(|e| tracing::error!("{:?}", e))?;
+    .map_err(|e| match e.unique_violation_constraint() {
+        Some(LOGIN_INFO_PKEY) => FinalizeEmailSetupError::AlreadyConfigured,
+        Some(LOGIN_INFO_EMAIL_IDX) => FinalizeEmailSetupError::EmailTaken,
+        _ => FinalizeEmailSetupError::Database(e.into()),
+    })?;
 
     sqlx::query!(
         "DELETE FROM email_setup_requests WHERE developer_id = $1",
@@ -660,7 +672,7 @@ pub async fn finalize_email_setup(
     )
     .execute(&mut *conn)
     .await
-    .inspect_err(|e| tracing::error!("{:?}", e))?;
+    .map_err(|e| FinalizeEmailSetupError::Database(e.into()))?;
 
     Ok(())
 }
