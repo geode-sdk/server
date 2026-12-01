@@ -4,6 +4,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use reqwest::StatusCode;
 use sqlx::PgConnection;
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::{
@@ -13,6 +14,7 @@ use crate::{
         mod_versions::update_managed_download_link,
         mods::update_mod_logo_url,
     },
+    email::blocklist::Blocklist,
     mod_zip,
     types::models::{
         loader_version::{LoaderDownload, LoaderDownloads},
@@ -528,7 +530,28 @@ async fn migrate_loader_versions_to_s3(data: &AppData) -> anyhow::Result<()> {
     Ok(())
 }
 
+const BLOCKLIST_REFRESH_INTERVAL: Duration = Duration::from_mins(10);
+
+async fn refresh_blocklist_periodically(blocklist: Blocklist) {
+    let start = tokio::time::Instant::now() + BLOCKLIST_REFRESH_INTERVAL;
+    let mut interval = tokio::time::interval_at(start, BLOCKLIST_REFRESH_INTERVAL);
+
+    loop {
+        interval.tick().await;
+
+        let blocklist = blocklist.clone();
+        if let Err(e) = tokio::task::spawn_blocking(move || blocklist.refresh()).await {
+            tracing::error!("blocklist refresh task panicked: {e}");
+        }
+    }
+}
+
 pub async fn run_s3_worker(data: Arc<AppData>) {
+    // TODO: have an actual task system instead of this nonsense
+    if let Some(blocklist) = data.email_blocklist().cloned() {
+        tokio::spawn(refresh_blocklist_periodically(blocklist).in_current_span());
+    }
+
     if data.cdn_storage().is_none() {
         return;
     }

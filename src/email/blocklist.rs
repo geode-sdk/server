@@ -1,7 +1,10 @@
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use idna::{AsciiDenyList, domain_to_ascii_cow};
@@ -45,22 +48,36 @@ impl ApprovedEmailAddress {
 pub struct Blocklist {
     entries: Arc<RwLock<HashSet<String>>>,
     path: Arc<PathBuf>,
+    last_read_ok: Arc<AtomicBool>,
 }
 
 impl Blocklist {
     pub fn load(path: PathBuf) -> Self {
-        let entries = Self::read_file(&path)
-            .inspect_err(|e| {
+        let result = Self::read_file(&path);
+        let last_read_ok = result.is_ok();
+
+        let entries = match result {
+            Ok(entries) => {
+                tracing::info!(
+                    "loaded email blocklist {} ({} domains)",
+                    path.display(),
+                    entries.len()
+                );
+                entries
+            }
+            Err(e) => {
                 tracing::warn!(
-                    "failed to parse blocklist {}, using empty blocklist: {e}",
+                    "failed to read email blocklist {}, using empty blocklist: {e}",
                     path.display()
-                )
-            })
-            .unwrap_or_default();
+                );
+                HashSet::new()
+            }
+        };
 
         Self {
             entries: Arc::new(RwLock::new(entries)),
             path: Arc::new(path),
+            last_read_ok: Arc::new(AtomicBool::new(last_read_ok)),
         }
     }
 
@@ -84,17 +101,43 @@ impl Blocklist {
     }
 
     pub fn refresh(&self) {
-        let entries = Self::read_file(&self.path).inspect_err(|e| {
-            tracing::warn!(
-                "failed to parse blocklist {}, skipping blocklist refresh: {e}",
-                &self.path.display()
-            )
-        });
+        let entries = match Self::read_file(&self.path) {
+            Ok(entries) => entries,
+            Err(e) => {
+                // Only warn when going from working to broken
+                if self.last_read_ok.swap(false, Ordering::Relaxed) {
+                    tracing::warn!(
+                        "failed to read email blocklist {}, keeping the previous blocklist: {e}",
+                        self.path.display()
+                    );
+                }
+                return;
+            }
+        };
 
-        if let Ok(entries) = entries {
-            let mut guard = self.entries.write();
-            *guard = entries;
+        if !self.last_read_ok.swap(true, Ordering::Relaxed) {
+            tracing::info!(
+                "email blocklist {} is readable again",
+                self.path.display()
+            );
         }
+
+        // Compare under a read lock, so lookups aren't blocked when nothing changed
+        let old_len = {
+            let current = self.entries.read();
+            if *current == entries {
+                tracing::debug!("email blocklist unchanged ({} domains)", entries.len());
+                return;
+            }
+            current.len()
+        };
+
+        tracing::info!(
+            "email blocklist updated: {} -> {} domains",
+            old_len,
+            entries.len()
+        );
+        *self.entries.write() = entries;
     }
 
     fn read_file(path: &Path) -> anyhow::Result<HashSet<String>> {
@@ -143,6 +186,7 @@ mod tests {
             Self {
                 entries: Arc::new(RwLock::new(Self::parse_entries(content))),
                 path: Arc::new(PathBuf::new()),
+                last_read_ok: Arc::new(AtomicBool::new(true)),
             }
         }
     }
