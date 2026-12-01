@@ -75,6 +75,7 @@ impl actix_web::ResponseError for ApiError {
             ApiError::BadRequest(..) => StatusCode::BAD_REQUEST,
             ApiError::Conflict(..) => StatusCode::CONFLICT,
             ApiError::Database(DatabaseError::Conflict(..)) => StatusCode::CONFLICT,
+            ApiError::Database(DatabaseError::InvalidInput(..)) => StatusCode::BAD_REQUEST,
             ApiError::NotImplemented => StatusCode::NOT_IMPLEMENTED,
             ApiError::Email(..) => StatusCode::BAD_REQUEST,
             ApiError::ModZip(err) => mod_zip_status_code(err),
