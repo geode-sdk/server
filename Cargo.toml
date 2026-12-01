@@ -61,6 +61,7 @@ rust-s3 = { git = "https://github.com/w4nderlust/rust-s3", rev = "2936eb7", defa
     "tokio-rustls-tls",
     "fail-on-err",
 ] }
+ipnetwork = "0.21"
 
 [profile.release]
 opt-level = 's'
