@@ -4,7 +4,7 @@ use crate::{config::AppData, database, jobs};
 pub enum JobCommand {
     /// Cleans up mod_downloads from more than 30 days ago
     CleanupDownloads,
-    /// Cleans up auth and refresh tokens that are expired
+    /// Cleans up expired auth tokens, refresh tokens, and email setup/change requests
     CleanupTokens,
     /// Emergency logout for a developer
     LogoutDeveloper {

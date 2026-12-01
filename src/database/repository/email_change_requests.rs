@@ -89,3 +89,13 @@ pub async fn delete(id: i32, conn: &mut PgConnection) -> Result<(), DatabaseErro
     .map(|_| ())
     .map_err(|e| e.into())
 }
+
+#[tracing::instrument(skip_all)]
+pub async fn cleanup(conn: &mut PgConnection) -> Result<(), DatabaseError> {
+    sqlx::query!("DELETE FROM email_change_requests WHERE expires_at < NOW()")
+        .execute(&mut *conn)
+        .await
+        .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    Ok(())
+}
