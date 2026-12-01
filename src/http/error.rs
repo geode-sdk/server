@@ -1,5 +1,6 @@
 use crate::{
-    auth::password::PasswordError, email::mailer::MailerError, http::response::ApiResponse,
+    auth::password::PasswordError,
+    database::DatabaseError, email::mailer::MailerError, http::response::ApiResponse,
     mod_zip::ModZipError, types::models::mod_gd_version::PlatformParseError,
 };
 use actix_web::{HttpRequest, HttpResponse, error::QueryPayloadError, http::StatusCode};
@@ -73,6 +74,7 @@ impl actix_web::ResponseError for ApiError {
             ApiError::NotFound(_) => StatusCode::NOT_FOUND,
             ApiError::BadRequest(..) => StatusCode::BAD_REQUEST,
             ApiError::Conflict(..) => StatusCode::CONFLICT,
+            ApiError::Database(DatabaseError::Conflict(..)) => StatusCode::CONFLICT,
             ApiError::NotImplemented => StatusCode::NOT_IMPLEMENTED,
             ApiError::Email(..) => StatusCode::BAD_REQUEST,
             ApiError::ModZip(err) => mod_zip_status_code(err),

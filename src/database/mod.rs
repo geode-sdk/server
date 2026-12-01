@@ -8,6 +8,8 @@ pub mod repository;
 pub enum DatabaseError {
     #[error("Invalid input: {0}")]
     InvalidInput(String),
+    #[error("{0}")]
+    Conflict(String),
     #[error("Unknown database error")]
     SqlxError(#[from] sqlx::Error),
 }

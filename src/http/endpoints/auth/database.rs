@@ -1,4 +1,4 @@
-use actix_web::{HttpResponse, Responder, http::StatusCode, post, web};
+use actix_web::{Responder, post, web};
 use serde::Deserialize;
 use sqlx::Connection;
 use utoipa::ToSchema;

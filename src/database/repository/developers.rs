@@ -626,23 +626,13 @@ pub async fn get_bans(
     .map_err(|e| e.into())
 }
 
-#[derive(thiserror::Error, Debug)]
-pub enum FinalizeEmailSetupError {
-    #[error("this account already configured email login")]
-    AlreadyConfigured,
-    #[error("this email address is taken")]
-    EmailTaken,
-    #[error("database error")]
-    Database(DatabaseError),
-}
-
 #[tracing::instrument(skip_all, fields(developer_id = %id))]
 pub async fn finalize_email_setup(
     id: i32,
     email: &ApprovedEmailAddress,
     password: &str,
     conn: &mut PgConnection,
-) -> Result<(), FinalizeEmailSetupError> {
+) -> Result<(), DatabaseError> {
     const LOGIN_INFO_PKEY: &str = "developer_login_info_pkey";
     const LOGIN_INFO_EMAIL_IDX: &str = "developer_login_info_email_lower_idx";
 
@@ -661,9 +651,16 @@ pub async fn finalize_email_setup(
     .execute(&mut *conn)
     .await
     .map_err(|e| match e.unique_violation_constraint() {
-        Some(LOGIN_INFO_PKEY) => FinalizeEmailSetupError::AlreadyConfigured,
-        Some(LOGIN_INFO_EMAIL_IDX) => FinalizeEmailSetupError::EmailTaken,
-        _ => FinalizeEmailSetupError::Database(e.into()),
+        Some(LOGIN_INFO_PKEY) => DatabaseError::Conflict(
+            "This account already has email login configured".into(),
+        ),
+        Some(LOGIN_INFO_EMAIL_IDX) => {
+            DatabaseError::Conflict("This email address is already taken".into())
+        }
+        _ => {
+            tracing::error!("{:?}", e);
+            e.into()
+        }
     })?;
 
     sqlx::query!(
@@ -672,7 +669,7 @@ pub async fn finalize_email_setup(
     )
     .execute(&mut *conn)
     .await
-    .map_err(|e| FinalizeEmailSetupError::Database(e.into()))?;
+    .inspect_err(|e| tracing::error!("{:?}", e))?;
 
     Ok(())
 }
