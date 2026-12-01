@@ -8,5 +8,6 @@ pub mod mod_status_badge;
 pub mod mod_version_submissions;
 pub mod mod_versions;
 pub mod mods;
+pub mod passwords;
 pub mod stats;
 pub mod tags;

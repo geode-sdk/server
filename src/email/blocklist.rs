@@ -1,5 +1,6 @@
 use std::{
     collections::HashSet,
+    str::FromStr,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -10,7 +11,7 @@ use std::{
 use idna::{AsciiDenyList, domain_to_ascii_cow};
 use parking_lot::RwLock;
 
-use crate::email::{EmailAddress, EmailError};
+use crate::email::{EmailAddress, EmailAddressParseError, EmailError};
 
 const MAX_BLOCKLIST_SIZE: u64 = 10 * 1024 * 1024; // 10 MB
 
@@ -37,6 +38,10 @@ impl ApprovedEmailAddress {
             }
             None => Ok(Self(email)),
         }
+    }
+
+    pub fn from_stored(email: &str) -> Result<Self, EmailAddressParseError> {
+        EmailAddress::from_str(email).map(Self)
     }
 
     pub fn email(&self) -> &EmailAddress {
