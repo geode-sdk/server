@@ -35,10 +35,11 @@ pub struct SelfDeveloper {
     pub admin: bool,
     pub github_id: i64,
     pub has_accepted_mod: bool,
+    pub email: Option<String>,
 }
 
 impl Developer {
-    pub fn to_self_developer(&self, has_accepted_mod: bool) -> SelfDeveloper {
+    pub fn to_self_developer(&self, has_accepted_mod: bool, email: Option<String>) -> SelfDeveloper {
         SelfDeveloper {
             id: self.id,
             username: self.username.clone(),
@@ -47,6 +48,7 @@ impl Developer {
             admin: self.admin,
             github_id: self.github_id,
             has_accepted_mod,
+            email,
         }
     }
 }

@@ -389,10 +389,11 @@ pub async fn get_me(auth: Auth, data: web::Data<AppData>) -> Result<impl Respond
     let dev = auth.developer()?;
 
     let has_accepted_mod = developers::has_accepted_mod(dev.id, &mut pool).await?;
+    let email = developers::get_email(dev.id, &mut pool).await?;
 
     Ok(HttpResponse::Ok().json(ApiResponse {
         error: "".to_string(),
-        payload: dev.to_self_developer(has_accepted_mod),
+        payload: dev.to_self_developer(has_accepted_mod, email),
     }))
 }
 
