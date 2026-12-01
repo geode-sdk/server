@@ -17,4 +17,6 @@ pub enum AuthenticationError {
     Database(#[from] crate::database::DatabaseError),
     #[error("Unknown database error")]
     SqlxError(#[from] sqlx::Error),
+    #[error("Invalid credentials")]
+    InvalidCredentials
 }

@@ -1,11 +1,11 @@
-use actix_web::{Responder, post, web};
+use actix_web::{HttpResponse, Responder, http::StatusCode, post, web};
 use serde::Deserialize;
 use sqlx::Connection;
 use utoipa::ToSchema;
 use validator::Validate;
 
 use crate::{
-    auth::{self, password::Password},
+    auth::{self, AuthenticationError, password::Password},
     config::AppData,
     database::repository::{auth_tokens, developers, refresh_tokens},
     email::EmailAddress,
@@ -53,14 +53,10 @@ pub async fn login(
     let pepper = data.password_hash_pepper().cloned();
 
     if !auth::password::verify_or_dummy(password_hash, json.password, pepper).await? {
-        return Err(ApiError::BadRequest(
-            "No user found with these credentials".into(),
-        ));
+        return Err(AuthenticationError::InvalidCredentials.into());
     }
 
-    let login_data = login_data.ok_or(ApiError::BadRequest(
-        "No user found with these credentials".into(),
-    ))?;
+    let login_data = login_data.ok_or(AuthenticationError::InvalidCredentials)?;
 
     let mut pool = data.db().acquire().await?;
     let mut tx = pool.begin().await?;
