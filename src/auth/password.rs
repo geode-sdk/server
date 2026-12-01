@@ -12,7 +12,7 @@ use validator::ValidateLength;
 pub const PASSWORD_MIN: u64 = 8;
 pub const PASSWORD_MAX: u64 = 256;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(from = "String")]
 pub struct Password {
     value: String,

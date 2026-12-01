@@ -11,7 +11,7 @@ use validator::Validate;
 use crate::auth::{self, password::Password};
 use crate::config::AppData;
 use crate::database::repository::{
-    auth_tokens, developers, email_setup_requests, mods, refresh_tokens,
+    auth_tokens, developers, email_setup_requests, mods,
 };
 use crate::email::blocklist::ApprovedEmailAddress;
 use crate::email::mailer::{EmailBody, OutgoingEmail};
@@ -274,8 +274,7 @@ pub async fn delete_tokens(
     let dev = auth.developer()?;
     let mut pool = data.db().acquire().await?;
 
-    auth_tokens::remove_developer_tokens(dev.id, &mut pool).await?;
-    refresh_tokens::remove_developer_tokens(dev.id, &mut pool).await?;
+    developers::revoke_sessions(dev.id, &mut pool).await?;
 
     Ok(HttpResponse::NoContent())
 }

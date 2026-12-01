@@ -16,4 +16,5 @@ pub mod mod_version_statuses;
 pub mod mod_version_submissions;
 pub mod mod_versions;
 pub mod mods;
+pub mod password_reset_requests;
 pub mod refresh_tokens;

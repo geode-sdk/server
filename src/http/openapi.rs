@@ -56,6 +56,8 @@ use crate::http::endpoints;
         endpoints::loader::get_many,
         endpoints::auth::refresh_token,
         endpoints::auth::database::login,
+        endpoints::auth::database::forgot_password,
+        endpoints::auth::database::reset_password,
         endpoints::auth::github::start_github_login,
         endpoints::auth::github::start_github_web_login,
         endpoints::auth::github::github_web_callback,

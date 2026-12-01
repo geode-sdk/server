@@ -674,6 +674,44 @@ pub async fn finalize_email_setup(
     Ok(())
 }
 
+#[tracing::instrument(skip_all, fields(developer_id = %id))]
+pub async fn set_password(
+    id: i32,
+    password_hash: &str,
+    conn: &mut PgConnection,
+) -> Result<(), DatabaseError> {
+    let updated = sqlx::query!(
+        "UPDATE developer_login_info
+        SET password = $1
+        WHERE developer_id = $2",
+        password_hash,
+        id
+    )
+    .execute(&mut *conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))?
+    .rows_affected();
+
+    if updated == 0 {
+        return Err(DatabaseError::InvalidInput(
+            "Email login is not configured for this account".into(),
+        ));
+    }
+
+    Ok(())
+}
+
+#[tracing::instrument(skip_all, fields(developer_id = %id))]
+pub async fn revoke_sessions(id: i32, conn: &mut PgConnection) -> Result<(), DatabaseError> {
+    super::auth_tokens::remove_developer_tokens(id, conn).await?;
+    super::refresh_tokens::remove_developer_tokens(id, conn).await?;
+    super::email_setup_requests::delete_for_developer(id, conn).await?;
+    super::email_change_requests::delete(id, conn).await?;
+    super::password_reset_requests::delete_for_developer(id, conn).await?;
+
+    Ok(())
+}
+
 pub async fn get_email(id: i32, conn: &mut PgConnection) -> Result<Option<String>, DatabaseError> {
     sqlx::query!(
         "SELECT email FROM developer_login_info

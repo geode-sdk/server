@@ -222,7 +222,7 @@ pub async fn finalize_email_change(
     )?;
 
     repository::developers::change_email(developer.id, &current_email, &email, &mut tx).await?;
-    repository::auth_tokens::remove_developer_tokens(developer.id, &mut tx).await?;
+    repository::developers::revoke_sessions(developer.id, &mut tx).await?;
 
     tx.commit().await?;
 
