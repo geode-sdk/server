@@ -107,7 +107,7 @@ impl AppDataBuilder {
             .no_proxy()
             .dns_resolver(Arc::new(ValidateDnsResolver))
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                if attempt.previous().len() > 5 {
+                if attempt.previous().len() >= 5 {
                     attempt.error("too many redirects")
                 } else if !validate_url(attempt.url()) {
                     attempt.error("invalid url")
