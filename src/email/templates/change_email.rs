@@ -12,9 +12,9 @@ pub fn setup_email(endpoint: &str) -> Markup {
             "If you didn't request this, you can safely ignore this email. No changes will be made to your account."
         }
         p {
-            "Visit"
+            "Visit "
             a href=(endpoint) { (endpoint) }
-            "to confirm this email address"
+            " to confirm this email address."
         }
         p {
             "This link expires in 30 minutes."
@@ -33,9 +33,9 @@ pub fn start_request(username: &str, endpoint: &str) -> Markup {
             "If you didn't request this, you can safely ignore this email."
         }
         p {
-            "Visit"
+            "Visit "
             a href=(endpoint) { (endpoint) }
-            "to confirm this email address."
+            " to confirm this email address."
         }
         p {
             "This link expires in 30 minutes."
