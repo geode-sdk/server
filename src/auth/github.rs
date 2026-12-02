@@ -5,7 +5,6 @@ use reqwest::{Client, header::HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{PgConnection, types::ipnetwork::IpNetwork};
-use uuid::Uuid;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct GithubStartAuth {
@@ -96,13 +95,9 @@ impl GithubClient {
         ip: IpNetwork,
         pool: &mut PgConnection,
     ) -> Result<StoredLoginAttempt, AuthenticationError> {
-        if let Some(r) = github_login_attempts::get_one_by_ip(ip, pool).await? {
-            if r.is_expired() {
-                let uuid = Uuid::parse_str(&r.uuid).unwrap();
-                github_login_attempts::remove(uuid, pool).await?;
-            } else {
-                return Ok(r);
-            }
+        let recent = github_login_attempts::count_recent_by_ip(ip, pool).await?;
+        if recent >= 10 {
+            return Err(AuthenticationError::TooManyAttempts);
         }
 
         let res = self
