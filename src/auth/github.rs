@@ -1,10 +1,11 @@
 use crate::auth::AuthenticationError;
 use crate::database::repository::github_login_attempts;
 use crate::types::models::github_login_attempt::StoredLoginAttempt;
+use ipnetwork::IpNetwork;
 use reqwest::{Client, header::HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{PgConnection, types::ipnetwork::IpNetwork};
+use sqlx::PgConnection;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct GithubStartAuth {

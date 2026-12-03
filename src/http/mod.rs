@@ -14,8 +14,8 @@ use uuid::Uuid;
 use crate::{
     config::AppData,
     http::endpoints::{
-        auth, deprecations, developers, email_change_requests, health, loader, mod_status_badge, mod_version_submissions,
-        mod_versions, mods, passwords, stats, tags,
+        auth, deprecations, developers, email_change_requests, health, loader, mod_status_badge,
+        mod_version_submissions, mod_versions, mods, passwords, stats, tags,
     },
     http::{error::query_error_handler, openapi::ApiDoc},
 };
@@ -26,6 +26,7 @@ pub mod extractors;
 pub mod response;
 
 mod openapi;
+mod rate_limit;
 
 tokio::task_local! {
     pub static REQUEST_ID: Uuid;
