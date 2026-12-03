@@ -17,7 +17,10 @@ use crate::{
         mailer::{EmailBody, Mailer, OutgoingEmail},
         templates,
     },
-    http::{error::ApiError, extractors::auth::Auth},
+    http::{
+        error::ApiError,
+        extractors::{auth::Auth, ip::ClientIp},
+    },
 };
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
@@ -40,6 +43,7 @@ struct ForgotPassword {
     request_body = ForgotPassword,
     responses(
         (status = 204, description = "Maybe sent password reset notification"),
+        (status = 429, description = "Too many password reset requests"),
         (status = 501, description = "Email is not configured on this index instance"),
         (status = 500, description = "Server error")
     )
@@ -47,6 +51,7 @@ struct ForgotPassword {
 #[tracing::instrument(skip_all)]
 #[post("/forgot-password")]
 pub async fn forgot_password(
+    client_ip: ClientIp,
     data: web::Data<AppData>,
     json: web::Json<ForgotPassword>,
 ) -> Result<impl Responder, ApiError> {
@@ -56,6 +61,11 @@ pub async fn forgot_password(
     if data.front_url().is_empty() {
         return Err(ApiError::NotImplemented);
     }
+
+    data.rate_limiters()
+        .forgot_password_per_ip
+        .attempt(client_ip.into())
+        .await?;
 
     let email = json.into_inner().email;
     let data = data.clone();
@@ -221,6 +231,7 @@ struct ChangePassword {
         (status = 400, description = "Invalid current password / invalid new password / passwords do not match"),
         (status = 401, description = "Unauthorized"),
         (status = 409, description = "Email login is not configured"),
+        (status = 429, description = "Too many password attempts"),
         (status = 500, description = "Server error")
     ),
     security(
@@ -248,6 +259,11 @@ pub async fn change_password(
                 )
             })?
     };
+
+    data.rate_limiters()
+        .password_check_per_developer
+        .attempt(developer.id)
+        .await?;
 
     let pepper = data.password_hash_pepper().cloned();
 

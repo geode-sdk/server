@@ -47,7 +47,8 @@ pub fn router_config(cfg: &mut ServiceConfig) {
         (status = 400, description = "New email is same as old email / Invalid password provided"),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Setup request not found"),
-        (status = 409, description = "You already have a pending request, retry with \"force\" in JSON to confirm / Email address is not setup")
+        (status = 409, description = "You already have a pending request, retry with \"force\" in JSON to confirm / Email address is not setup"),
+        (status = 429, description = "Too many password attempts")
     ),
     security(
         ("bearer_token" = [])
@@ -108,6 +109,11 @@ pub async fn start_email_change(
 
         existing_email_login
     };
+
+    data.rate_limiters()
+        .password_check_per_developer
+        .attempt(developer.id)
+        .await?;
 
     let password_hash = existing_email_login.password_hash.clone();
     let pepper = data.password_hash_pepper().cloned();

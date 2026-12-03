@@ -16,6 +16,7 @@ use crate::{
         SmtpConfig, SmtpSecurity, blocklist::Blocklist, lettre::LettreBackend, mailer::Mailer,
     },
     http::{self, response::ApiResponse},
+    rate_limit::RateLimiters,
     s3_worker::{QueuedS3Task, S3WorkerTask},
     storage::{LocalBackend, PrivateDisk, PublicDisk, S3Backend, S3Configuration},
     types::{
@@ -42,6 +43,7 @@ pub struct AppData {
     debug: bool,
     password_hash_pepper: Option<String>,
     trusted_proxies: Vec<IpNetwork>,
+    rate_limiters: RateLimiters,
 
     mods_cache: Cache<IndexQueryParams, ApiResponse<PaginatedData<Mod>>>,
     http_client: reqwest::Client,
@@ -76,6 +78,7 @@ pub struct AppDataBuilder {
     mods_cache: Option<Cache<IndexQueryParams, ApiResponse<PaginatedData<Mod>>>>,
     debug: Option<bool>,
     trusted_proxies: Option<Vec<IpNetwork>>,
+    rate_limiters: Option<RateLimiters>,
     http_client: Option<reqwest::Client>,
     check_dns_http_client: Option<reqwest::Client>,
     password_hash_pepper: Option<String>,
@@ -104,6 +107,7 @@ impl AppDataBuilder {
             mods_cache: None,
             debug: None,
             trusted_proxies: None,
+            rate_limiters: None,
             http_client: None,
             check_dns_http_client: None,
             password_hash_pepper: None,
@@ -220,6 +224,7 @@ impl AppDataBuilder {
             debug,
             password_hash_pepper: self.password_hash_pepper,
             trusted_proxies: self.trusted_proxies.unwrap_or_default(),
+            rate_limiters: self.rate_limiters.unwrap_or_default(),
             mods_cache: self.mods_cache.unwrap_or_else(|| {
                 Cache::builder()
                     .max_capacity(256)
@@ -273,6 +278,11 @@ impl AppDataBuilder {
 
     pub fn trusted_proxies(mut self, trusted_proxies: Vec<IpNetwork>) -> Self {
         self.trusted_proxies = Some(trusted_proxies);
+        self
+    }
+
+    pub fn rate_limiters(mut self, rate_limiters: RateLimiters) -> Self {
+        self.rate_limiters = Some(rate_limiters);
         self
     }
 
@@ -496,6 +506,10 @@ impl AppData {
 
     pub fn trusted_proxies(&self) -> &[IpNetwork] {
         &self.trusted_proxies
+    }
+
+    pub fn rate_limiters(&self) -> &RateLimiters {
+        &self.rate_limiters
     }
 
     pub fn static_storage(&self) -> &PublicDisk {

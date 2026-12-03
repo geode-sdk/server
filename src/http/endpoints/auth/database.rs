@@ -9,7 +9,10 @@ use crate::{
     config::AppData,
     database::repository::{auth_tokens, developers, refresh_tokens},
     email::EmailAddress,
-    http::{endpoints::auth::TokensResponse, error::ApiError, response::ApiResponse},
+    http::{
+        endpoints::auth::TokensResponse, error::ApiError, extractors::ip::ClientIp,
+        response::ApiResponse,
+    },
 };
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
@@ -29,17 +32,26 @@ struct EmailLogin {
     responses(
         (status = 200, description = "Authenticated", body = inline(ApiResponse<TokensResponse>)),
         (status = 401, description = "Invalid login"),
+        (status = 429, description = "Too many login attempts"),
         (status = 500, description = "Server error")
     )
 )]
 #[post("/login")]
 #[tracing::instrument(skip_all)]
 pub async fn login(
+    client_ip: ClientIp,
     data: web::Data<AppData>,
     json: web::Json<EmailLogin>,
 ) -> Result<impl Responder, ApiError> {
     json.validate()?;
     let json = json.into_inner();
+
+    let limiters = data.rate_limiters();
+    limiters.login_per_ip.attempt(client_ip.into()).await?;
+    limiters
+        .login_per_email
+        .attempt(json.email.to_string().to_lowercase())
+        .await?;
 
     let login_data = {
         let mut pool = data.db().acquire().await?;

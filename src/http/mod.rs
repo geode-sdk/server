@@ -26,7 +26,6 @@ pub mod extractors;
 pub mod response;
 
 mod openapi;
-mod rate_limit;
 
 tokio::task_local! {
     pub static REQUEST_ID: Uuid;

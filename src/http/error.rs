@@ -4,9 +4,14 @@ use crate::{
     email::mailer::MailerError,
     http::response::ApiResponse,
     mod_zip::ModZipError,
+    rate_limit::RateLimitError,
     types::models::mod_gd_version::PlatformParseError,
 };
-use actix_web::{HttpRequest, HttpResponse, error::QueryPayloadError, http::StatusCode};
+use actix_web::{
+    HttpRequest, HttpResponse,
+    error::QueryPayloadError,
+    http::{StatusCode, header::RETRY_AFTER},
+};
 use image::ImageError;
 use validator::{ValidationError, ValidationErrors};
 use zip::result::ZipError;
@@ -56,6 +61,8 @@ pub enum ApiError {
     Banned(Option<String>),
     #[error("{0}")]
     Password(#[from] PasswordError),
+    #[error("{0}")]
+    RateLimited(#[from] RateLimitError),
 }
 
 impl ApiError {
@@ -77,6 +84,7 @@ impl actix_web::ResponseError for ApiError {
             ApiError::Authorization => StatusCode::FORBIDDEN,
             ApiError::Json(..) => StatusCode::BAD_REQUEST,
             ApiError::TooManyRequests(..) => StatusCode::TOO_MANY_REQUESTS,
+            ApiError::RateLimited(..) => StatusCode::TOO_MANY_REQUESTS,
             ApiError::NotFound(_) => StatusCode::NOT_FOUND,
             ApiError::BadRequest(..) => StatusCode::BAD_REQUEST,
             ApiError::Conflict(..) => StatusCode::CONFLICT,
@@ -91,7 +99,11 @@ impl actix_web::ResponseError for ApiError {
     }
 
     fn error_response(&self) -> HttpResponse<actix_web::body::BoxBody> {
-        HttpResponse::build(self.status_code()).json(self.as_response())
+        let mut response = HttpResponse::build(self.status_code());
+        if let ApiError::RateLimited(err) = self {
+            response.insert_header((RETRY_AFTER, err.retry_after_secs()));
+        }
+        response.json(self.as_response())
     }
 }
 
@@ -197,4 +209,24 @@ pub fn format_validation_errors(e: &validator::ValidationErrors) -> String {
     }
 
     str_errors.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use actix_web::ResponseError;
+
+    use super::*;
+
+    #[test]
+    fn rate_limited_sets_status_and_retry_after() {
+        let err = ApiError::from(RateLimitError::TooManyAttempts(Duration::from_millis(
+            39_500,
+        )));
+        let response = err.error_response();
+
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(response.headers().get(RETRY_AFTER).unwrap(), "40");
+    }
 }
