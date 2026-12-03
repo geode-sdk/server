@@ -1,16 +1,19 @@
 use actix_web::http::StatusCode;
-use actix_web::{HttpResponse, Responder, dev::ConnectionInfo, post, web};
+use actix_web::{HttpResponse, Responder, post, web};
 use serde::Deserialize;
 use sqlx::{Acquire, types::ipnetwork::IpNetwork};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::auth::AuthenticationError;
+use crate::auth::github::DevicePollResult;
 use crate::config::AppData;
 use crate::database::repository::{
     auth_tokens, developers, github_login_attempts, github_web_logins, refresh_tokens,
 };
-use crate::http::error::ApiError;
 use crate::http::endpoints::auth::TokensResponse;
+use crate::http::error::ApiError;
+use crate::http::extractors::ip::ClientIp;
 use crate::http::response::ApiResponse;
 
 #[derive(Deserialize, ToSchema)]
@@ -20,22 +23,15 @@ struct PollParams {
 }
 
 #[derive(Deserialize, ToSchema)]
-struct TokenLoginParams {
-    token: String,
-}
-
-#[derive(Deserialize, ToSchema)]
 struct CallbackParams {
     code: String,
     state: String,
 }
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(start_github_web_login)
+    cfg.service(start_github_web_login)
         .service(github_web_callback)
         .service(poll_github_login)
-        .service(github_token_login)
         .service(start_github_login);
 }
 
@@ -50,20 +46,12 @@ pub fn router_config(cfg: &mut web::ServiceConfig) {
 #[tracing::instrument(skip_all)]
 pub async fn start_github_login(
     data: web::Data<AppData>,
-    info: ConnectionInfo,
+    ClientIp(client_ip): ClientIp,
 ) -> Result<impl Responder, ApiError> {
     let mut pool = data.db().acquire().await?;
     let client = data.github_client();
 
-    let Some(ip) = info.realip_remote_addr() else {
-        return Err(ApiError::InternalError(
-            "Couldn't get IP from request".into(),
-        ));
-    };
-
-    let net: IpNetwork = ip.parse().or(Err(ApiError::InternalError(
-        "Couldn't get IP from request".into(),
-    )))?;
+    let net = IpNetwork::from(client_ip);
 
     let result = client.start_polling_auth(net, &mut pool).await?;
     Ok(web::Json(ApiResponse {
@@ -127,7 +115,7 @@ pub async fn github_web_callback(
 
     let client = data.github_client();
     let token = client
-        .poll_github(&json.code, false, Some(data.front_url()))
+        .poll_github_web(&json.code, Some(data.front_url()))
         .await?;
 
     let user = client.get_user(&token).await?;
@@ -165,7 +153,7 @@ pub async fn github_web_callback(
 pub async fn poll_github_login(
     json: web::Json<PollParams>,
     data: web::Data<AppData>,
-    connection_info: ConnectionInfo,
+    ClientIp(client_ip): ClientIp,
 ) -> Result<impl Responder, ApiError> {
     let mut pool = data.db().acquire().await?;
 
@@ -175,15 +163,7 @@ pub async fn poll_github_login(
         .await?
         .ok_or(ApiError::NotFound("Couldn't find login attempt".into()))?;
 
-    let net: IpNetwork = connection_info
-        .realip_remote_addr()
-        .ok_or(ApiError::BadRequest(
-            "No IP address detected from request".into(),
-        ))?
-        .parse()
-        .or(Err(ApiError::BadRequest(
-            "Failed to parse IP address from request".into(),
-        )))?;
+    let net = IpNetwork::from(client_ip);
 
     if attempt.ip.ip() != net.ip() {
         return Err(ApiError::BadRequest(
@@ -191,26 +171,35 @@ pub async fn poll_github_login(
         ));
     }
 
-    if !attempt.interval_passed() {
-        return Err(ApiError::BadRequest("Too fast".into()));
-    }
-
     if attempt.is_expired() {
         github_login_attempts::remove(uuid, &mut pool).await?;
         return Err(ApiError::BadRequest("Login attempt expired".to_string()));
     }
 
-    let mut tx = pool.begin().await?;
+    if !github_login_attempts::try_poll(uuid, &mut pool).await? {
+        return Err(ApiError::TooManyRequests("Too fast".into()));
+    }
 
     let client = data.github_client();
-    github_login_attempts::poll_now(uuid, &mut tx).await?;
-    let token = client.poll_github(&attempt.device_code, true, None).await?;
-    github_login_attempts::remove(uuid, &mut tx).await?;
+    let token = match client.poll_github_device(&attempt.device_code).await? {
+        DevicePollResult::Token(t) => t,
+        DevicePollResult::Pending => {
+            return Err(AuthenticationError::UserAuthPending.into());
+        }
+        DevicePollResult::SlowDown { interval } => {
+            let Some(new_interval) = github_login_attempts::slow_down(uuid, interval, &mut pool).await?
+            else {
+                return Err(ApiError::BadRequest("Login attempt expired".into()));
+            };
+            return Err(ApiError::TooManyRequests(format!("Polling too fast, poll every {new_interval} seconds")));
+        }
+        DevicePollResult::Expired | DevicePollResult::Denied => {
+            github_login_attempts::remove(uuid, &mut pool).await?;
+            return Err(ApiError::BadRequest("Login attempt expired or was denied".into()));
+        }
+    };
 
-    // Create a new transaction after this point, because we need to commit the removal of the login attempt
-    // It would be invalid for GitHub anyway
-
-    tx.commit().await?;
+    github_login_attempts::remove(uuid, &mut pool).await?;
 
     let user = client
         .get_user(&token)
@@ -249,44 +238,4 @@ pub async fn poll_github_login(
             payload: token.to_string(),
         }))
     }
-}
-
-/// Login using a GitHub personal access token
-#[utoipa::path(
-    tag = "auth",
-    request_body = TokenLoginParams,
-    responses(
-        (status = 200, description = "Login successful", body = inline(ApiResponse<String>)),
-        (status = 400, description = "Invalid access token")
-    )
-)]
-#[post("/login/github/token")]
-#[tracing::instrument(skip_all)]
-pub async fn github_token_login(
-    json: web::Json<TokenLoginParams>,
-    data: web::Data<AppData>,
-) -> Result<impl Responder, ApiError> {
-    let client = data.github_client();
-
-    let user = match client.get_user(&json.token).await {
-        Err(_) => client.get_installation(&json.token).await.map_err(|e| {
-            tracing::error!(error = ?e, "invalid access token");
-            ApiError::BadRequest("Invalid access token".to_owned())
-        })?,
-
-        Ok(u) => u,
-    };
-
-    let mut pool = data.db().acquire().await?;
-    let mut tx = pool.begin().await?;
-
-    let developer = developers::fetch_or_insert_github(user.id, &user.username, &mut tx).await?;
-    let token = auth_tokens::generate_token(developer.id, true, &mut tx).await?;
-
-    tx.commit().await?;
-
-    Ok(web::Json(ApiResponse {
-        error: "".to_string(),
-        payload: token.to_string(),
-    }))
 }

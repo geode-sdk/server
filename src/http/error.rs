@@ -1,7 +1,10 @@
 use crate::{
-    auth::password::PasswordError,
-    database::DatabaseError, email::mailer::MailerError, http::response::ApiResponse,
-    mod_zip::ModZipError, types::models::mod_gd_version::PlatformParseError,
+    auth::{AuthenticationError, password::PasswordError},
+    database::DatabaseError,
+    email::mailer::MailerError,
+    http::response::ApiResponse,
+    mod_zip::ModZipError,
+    types::models::mod_gd_version::PlatformParseError,
 };
 use actix_web::{HttpRequest, HttpResponse, error::QueryPayloadError, http::StatusCode};
 use image::ImageError;
@@ -67,6 +70,9 @@ impl ApiError {
 impl actix_web::ResponseError for ApiError {
     fn status_code(&self) -> StatusCode {
         match self {
+            ApiError::Authentication(AuthenticationError::TooManyAttempts) => {
+                StatusCode::TOO_MANY_REQUESTS
+            }
             ApiError::Authentication(..) => StatusCode::UNAUTHORIZED,
             ApiError::Authorization => StatusCode::FORBIDDEN,
             ApiError::Json(..) => StatusCode::BAD_REQUEST,

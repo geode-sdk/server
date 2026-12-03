@@ -18,5 +18,7 @@ pub enum AuthenticationError {
     #[error("Unknown database error")]
     SqlxError(#[from] sqlx::Error),
     #[error("Invalid credentials")]
-    InvalidCredentials
+    InvalidCredentials,
+    #[error("Too many login attempts from this IP address")]
+    TooManyAttempts,
 }

@@ -1,6 +1,6 @@
 [package]
 name = "geode-index"
-version = "0.61.0"
+version = "0.61.3"
 edition = "2024"
 
 [features]
@@ -83,6 +83,7 @@ maud = "0.27.0"
 phc = "0.6.1"
 idna = "1.1.0"
 unicode-normalization = "0.1.26"
+ipnetwork = "0.21"
 
 [profile.release]
 lto = true

@@ -1634,7 +1634,7 @@ dependencies = [
 
 [[package]]
 name = "geode-index"
-version = "0.61.0"
+version = "0.61.3"
 dependencies = [
  "actix-cors",
  "actix-files",
@@ -1652,6 +1652,7 @@ dependencies = [
  "html2text",
  "idna",
  "image",
+ "ipnetwork",
  "lettre",
  "maud",
  "mimalloc",

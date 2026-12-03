@@ -5,12 +5,13 @@ use std::{
 };
 
 use anyhow::Context;
+use ipnetwork::IpNetwork;
 use moka::future::Cache;
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Sender, error::TrySendError};
 
 use crate::{
     auth::github::GithubClient,
-    dns::ValidateDnsResolver,
+    dns::{ValidateDnsResolver, validate_url},
     email::{
         SmtpConfig, SmtpSecurity, blocklist::Blocklist, lettre::LettreBackend, mailer::Mailer,
     },
@@ -40,6 +41,7 @@ pub struct AppData {
     port: u16,
     debug: bool,
     password_hash_pepper: Option<String>,
+    trusted_proxies: Vec<IpNetwork>,
 
     mods_cache: Cache<IndexQueryParams, ApiResponse<PaginatedData<Mod>>>,
     http_client: reqwest::Client,
@@ -73,6 +75,7 @@ pub struct AppDataBuilder {
     max_download_mb: Option<u32>,
     mods_cache: Option<Cache<IndexQueryParams, ApiResponse<PaginatedData<Mod>>>>,
     debug: Option<bool>,
+    trusted_proxies: Option<Vec<IpNetwork>>,
     http_client: Option<reqwest::Client>,
     check_dns_http_client: Option<reqwest::Client>,
     password_hash_pepper: Option<String>,
@@ -100,6 +103,7 @@ impl AppDataBuilder {
             max_download_mb: None,
             mods_cache: None,
             debug: None,
+            trusted_proxies: None,
             http_client: None,
             check_dns_http_client: None,
             password_hash_pepper: None,
@@ -119,7 +123,17 @@ impl AppDataBuilder {
 
     fn default_check_dns_http_client() -> Result<reqwest::Client, reqwest::Error> {
         reqwest::Client::builder()
+            .no_proxy()
             .dns_resolver(Arc::new(ValidateDnsResolver))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 5 {
+                    attempt.error("too many redirects")
+                } else if !validate_url(attempt.url()) {
+                    attempt.error("invalid url")
+                } else {
+                    attempt.follow()
+                }
+            }))
             .pool_max_idle_per_host(4)
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(10))
@@ -205,6 +219,7 @@ impl AppDataBuilder {
             port: self.port.unwrap_or(3000),
             debug,
             password_hash_pepper: self.password_hash_pepper,
+            trusted_proxies: self.trusted_proxies.unwrap_or_default(),
             mods_cache: self.mods_cache.unwrap_or_else(|| {
                 Cache::builder()
                     .max_capacity(256)
@@ -253,6 +268,11 @@ impl AppDataBuilder {
 
     pub fn debug(mut self, debug: bool) -> Self {
         self.debug = Some(debug);
+        self
+    }
+
+    pub fn trusted_proxies(mut self, trusted_proxies: Vec<IpNetwork>) -> Self {
+        self.trusted_proxies = Some(trusted_proxies);
         self
     }
 
@@ -338,6 +358,24 @@ fn env_bool(name: &str) -> anyhow::Result<Option<bool>> {
     }
 }
 
+fn env_ip_networks(name: &str) -> anyhow::Result<Option<Vec<IpNetwork>>> {
+    let Ok(value) = dotenvy::var(name) else {
+        return Ok(None);
+    };
+
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            entry
+                .parse::<IpNetwork>()
+                .with_context(|| format!("Invalid IP or CIDR in {name}: {entry:?}"))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()
+        .map(Some)
+}
+
 pub async fn build_config() -> anyhow::Result<AppData> {
     let env_url = dotenvy::var("DATABASE_URL")?;
 
@@ -379,6 +417,10 @@ pub async fn build_config() -> anyhow::Result<AppData> {
     AppData::builder(pool)
         .maybe(port, AppDataBuilder::port)
         .maybe(env_bool("APP_DEBUG")?, AppDataBuilder::debug)
+        .maybe(
+            env_ip_networks("TRUSTED_PROXIES")?,
+            AppDataBuilder::trusted_proxies,
+        )
         .maybe(dotenvy::var("APP_URL").ok(), AppDataBuilder::app_url)
         .maybe(dotenvy::var("FRONT_URL").ok(), AppDataBuilder::front_url)
         .maybe(github_credentials, |builder, (id, secret)| {
@@ -452,6 +494,10 @@ impl AppData {
         self.password_hash_pepper.as_ref()
     }
 
+    pub fn trusted_proxies(&self) -> &[IpNetwork] {
+        &self.trusted_proxies
+    }
+
     pub fn static_storage(&self) -> &PublicDisk {
         &self.static_storage
     }
@@ -502,9 +548,22 @@ impl AppData {
 
     pub(crate) fn send_s3_task(&self, task: S3WorkerTask) -> bool {
         let Some(sender) = self.s3_sender.get() else {
+            if self.cdn_storage.is_some() {
+                tracing::error!(?task, "Failed to send S3 task: worker not initialized");
+            }
             return false;
         };
         let request_id = http::REQUEST_ID.try_with(|id| *id).ok();
-        sender.try_send(QueuedS3Task { task, request_id }).is_ok()
+        match sender.try_send(QueuedS3Task { task, request_id }) {
+            Ok(()) => true,
+            Err(TrySendError::Full(t)) => {
+                tracing::error!(task = ?t.task, "Failed to send S3 task: channel full");
+                false
+            }
+            Err(TrySendError::Closed(t)) => {
+                tracing::error!(task = ?t.task, "Failed to send S3 task: worker closed");
+                false
+            }
+        }
     }
 }
