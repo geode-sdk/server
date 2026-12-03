@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM github_login_attempts\n        WHERE created_at + expires_in * INTERVAL '1 second' < NOW()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d449ab537619371ddf569bb025934b2420a2c29edaa2bbb91278d8850230d845"
+}

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) FROM github_login_attempts WHERE ip = $1 AND created_at > NOW() - INTERVAL '5 minute'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Inet"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "205773d95dc3f9ee5b9ee6a86a7f9436e9d8c076837d12eaa23dcdf90c3dfe81"
+}

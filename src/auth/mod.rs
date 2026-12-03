@@ -16,4 +16,6 @@ pub enum AuthenticationError {
     Database(#[from] crate::database::DatabaseError),
     #[error("Unknown database error")]
     SqlxError(#[from] sqlx::Error),
+    #[error("Too many login attempts from this IP address")]
+    TooManyAttempts,
 }

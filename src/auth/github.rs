@@ -5,7 +5,6 @@ use reqwest::{Client, header::HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{PgConnection, types::ipnetwork::IpNetwork};
-use uuid::Uuid;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct GithubStartAuth {
@@ -78,6 +77,21 @@ pub struct GitHubFetchedUser {
     pub username: String,
 }
 
+#[derive(Deserialize)]
+pub struct AccessTokenResponse {
+    access_token: Option<String>,
+    error: Option<String>,
+    interval: Option<i32>,
+}
+
+pub enum DevicePollResult {
+    Token(String),
+    Pending,
+    SlowDown { interval: Option<i32> },
+    Expired,
+    Denied,
+}
+
 impl GithubClient {
     pub fn new(client_id: String, client_secret: String, http_client: Client) -> GithubClient {
         GithubClient {
@@ -96,13 +110,9 @@ impl GithubClient {
         ip: IpNetwork,
         pool: &mut PgConnection,
     ) -> Result<StoredLoginAttempt, AuthenticationError> {
-        if let Some(r) = github_login_attempts::get_one_by_ip(ip, pool).await? {
-            if r.is_expired() {
-                let uuid = Uuid::parse_str(&r.uuid).unwrap();
-                github_login_attempts::remove(uuid, pool).await?;
-            } else {
-                return Ok(r);
-            }
+        let recent = github_login_attempts::count_recent_by_ip(ip, pool).await?;
+        if recent >= 10 {
+            return Err(AuthenticationError::TooManyAttempts);
         }
 
         let res = self
@@ -153,31 +163,22 @@ impl GithubClient {
         .map_err(|e| e.into())
     }
 
-    pub async fn poll_github(
+    pub async fn poll_github_web(
         &self,
         code: &str,
-        is_device: bool,
         redirect_uri: Option<&str>,
     ) -> Result<String, AuthenticationError> {
         let json = {
-            if is_device {
-                json!({
-                    "client_id": &self.client_id,
-                    "device_code": code,
-                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
-                })
-            } else {
-                let mut value = json!({
-                    "client_id": &self.client_id,
-                    "client_secret": &self.client_secret,
-                    "code": code,
-                });
+            let mut value = json!({
+                "client_id": &self.client_id,
+                "client_secret": &self.client_secret,
+                "code": code,
+            });
 
-                if let Some(r) = redirect_uri {
-                    value["redirect_uri"] = json!(format!("{}/login/github/callback", r));
-                }
-                value
+            if let Some(r) = redirect_uri {
+                value["redirect_uri"] = json!(format!("{}/login/github/callback", r));
             }
+            value
         };
 
         let resp = self
@@ -211,6 +212,46 @@ impl GithubClient {
             })?
             .to_string())
     }
+
+    pub async fn poll_github_device(&self, device_code: &str) -> Result<DevicePollResult, AuthenticationError> {
+        let body: AccessTokenResponse = self
+            .http_client
+            .post("https://github.com/login/oauth/access_token")
+            .header("Accept", HeaderValue::from_str("application/json").unwrap())
+            .header(
+                "Content-Type",
+                HeaderValue::from_str("application/json").unwrap(),
+            )
+            .json(&json!({
+                "client_id": &self.client_id,
+                "device_code": device_code,
+                "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+            }))
+            .send()
+            .await
+            .inspect_err(|e| {
+                tracing::error!("Failed to poll GitHub for developer access token: {e}")
+            })?
+            .json()
+            .await
+            .inspect_err(|e| tracing::error!("Failed to decode GitHub response: {e}"))?;
+    
+        if let Some(token) = body.access_token {
+            return Ok(DevicePollResult::Token(token));
+        }
+
+        match body.error.as_deref() {
+            Some("authorization_pending") => Ok(DevicePollResult::Pending),
+            Some("slow_down") => Ok(DevicePollResult::SlowDown { interval: body.interval }),
+            Some("expired_token") => Ok(DevicePollResult::Expired),
+            Some("access_denied") => Ok(DevicePollResult::Denied),
+            other => {
+                tracing::error!("Unexpected GitHub device poll error: {other:?}");
+                Err(AuthenticationError::InternalError("Failed to retrieve access token from GitHub".into()))
+            }
+        }
+    }
+
     pub async fn get_user(&self, token: &str) -> Result<GitHubFetchedUser, AuthenticationError> {
         let resp = self
             .http_client

@@ -110,10 +110,18 @@ impl StorageBackend for S3Backend {
         mime_type: &'a str,
     ) -> BoxFuture<'a, StorageResult<()>> {
         Box::pin(async move {
-            let _ = self
+            let res = self
                 .bucket
                 .put_object_with_content_type(relative_path, data, mime_type)
                 .await?;
+
+            if res.status_code() != 200 {
+                return Err(StorageError::Other(format!(
+                    "S3 API returned HTTP error {}",
+                    res.status_code()
+                )));
+            }
+
             Ok(())
         })
     }

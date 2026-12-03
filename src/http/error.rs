@@ -1,5 +1,5 @@
 use crate::{
-    http::response::ApiResponse, mod_zip::ModZipError,
+    auth::AuthenticationError, http::response::ApiResponse, mod_zip::ModZipError,
     types::models::mod_gd_version::PlatformParseError,
 };
 use actix_web::{HttpRequest, HttpResponse, error::QueryPayloadError, http::StatusCode};
@@ -56,6 +56,9 @@ impl ApiError {
 impl actix_web::ResponseError for ApiError {
     fn status_code(&self) -> StatusCode {
         match self {
+            ApiError::Authentication(AuthenticationError::TooManyAttempts) => {
+                StatusCode::TOO_MANY_REQUESTS
+            }
             ApiError::Authentication(..) => StatusCode::UNAUTHORIZED,
             ApiError::Authorization => StatusCode::FORBIDDEN,
             ApiError::Json(..) => StatusCode::BAD_REQUEST,

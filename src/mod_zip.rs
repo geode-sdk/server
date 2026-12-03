@@ -11,6 +11,8 @@ use zip::ZipArchive;
 use zip::read::ZipFile;
 use zip::result::ZipError;
 
+use crate::dns::validate_url;
+
 #[derive(thiserror::Error, Debug)]
 pub enum ModZipError {
     #[error("I/O error: {0}")]
@@ -172,7 +174,7 @@ async fn download(
 ) -> Result<Bytes, ModZipError> {
     let url = Url::parse(url).map_err(|_| ModZipError::InvalidModFileUrl)?;
 
-    if !allowed_scheme(&url) {
+    if !validate_url(&url) {
         return Err(ModZipError::InvalidModFileUrl);
     }
 
@@ -213,8 +215,4 @@ async fn download(
     }
 
     Ok(Bytes::from(data))
-}
-
-fn allowed_scheme(url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https")
 }
