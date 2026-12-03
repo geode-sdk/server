@@ -5,6 +5,8 @@ use sqlx::{Acquire, types::ipnetwork::IpNetwork};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::auth::AuthenticationError;
+use crate::auth::github::DevicePollResult;
 use crate::config::AppData;
 use crate::database::repository::{
     auth_tokens, developers, github_login_attempts, github_web_logins, refresh_tokens,
@@ -120,7 +122,7 @@ pub async fn github_web_callback(
 
     let client = data.github_client();
     let token = client
-        .poll_github(&json.code, false, Some(data.front_url()))
+        .poll_github_web(&json.code, Some(data.front_url()))
         .await?;
 
     let user = client.get_user(&token).await?;
@@ -184,26 +186,35 @@ pub async fn poll_github_login(
         ));
     }
 
-    if !attempt.interval_passed() {
-        return Err(ApiError::BadRequest("Too fast".into()));
-    }
-
     if attempt.is_expired() {
         github_login_attempts::remove(uuid, &mut pool).await?;
         return Err(ApiError::BadRequest("Login attempt expired".to_string()));
     }
 
-    let mut tx = pool.begin().await?;
+    if !github_login_attempts::try_poll(uuid, &mut pool).await? {
+        return Err(ApiError::TooManyRequests("Too fast".into()));
+    }
 
     let client = data.github_client();
-    github_login_attempts::poll_now(uuid, &mut tx).await?;
-    let token = client.poll_github(&attempt.device_code, true, None).await?;
-    github_login_attempts::remove(uuid, &mut tx).await?;
+    let token = match client.poll_github_device(&attempt.device_code).await? {
+        DevicePollResult::Token(t) => t,
+        DevicePollResult::Pending => {
+            return Err(AuthenticationError::UserAuthPending.into());
+        }
+        DevicePollResult::SlowDown { interval } => {
+            let Some(new_interval) = github_login_attempts::slow_down(uuid, interval, &mut pool).await?
+            else {
+                return Err(ApiError::BadRequest("Login attempt expired".into()));
+            };
+            return Err(ApiError::TooManyRequests(format!("Polling too fast, poll every {new_interval} seconds")));
+        }
+        DevicePollResult::Expired | DevicePollResult::Denied => {
+            github_login_attempts::remove(uuid, &mut pool).await?;
+            return Err(ApiError::BadRequest("Login attempt expired or was denied".into()));
+        }
+    };
 
-    // Create a new transaction after this point, because we need to commit the removal of the login attempt
-    // It would be invalid for GitHub anyway
-
-    tx.commit().await?;
+    github_login_attempts::remove(uuid, &mut pool).await?;
 
     let user = client
         .get_user(&token)

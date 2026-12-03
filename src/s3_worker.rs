@@ -1,9 +1,11 @@
-use std::sync::Arc;
 use std::time::Duration;
+use std::{fmt, sync::Arc};
 
 use bytes::Bytes;
 use reqwest::StatusCode;
 use sqlx::PgConnection;
+use tokio::time::MissedTickBehavior;
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::{
@@ -36,6 +38,26 @@ pub(crate) enum S3WorkerTask {
     UploadLoader {
         tag: String,
     },
+}
+
+impl fmt::Debug for S3WorkerTask {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UploadMod {
+                data,
+                mod_id,
+                version,
+                version_id,
+            } => f
+                .debug_struct("UploadMod")
+                .field("mod_id", mod_id)
+                .field("version", version)
+                .field("version_id", version_id)
+                .field("size", &data.len())
+                .finish(),
+            Self::UploadLoader { tag } => f.debug_struct("UploadLoader").field("tag", tag).finish(),
+        }
+    }
 }
 
 fn installer_ext_for_platform(platform: &str) -> &'static str {
@@ -288,7 +310,6 @@ async fn upload_mod(
     is_migration: bool,
 ) -> anyhow::Result<()> {
     let storage = data.cdn_storage().expect("mod storage must be set by now");
-    let mut db = data.db().acquire().await?;
 
     let path = path_for_mod(mod_id, version);
     let public_url = storage.asset_url(&path);
@@ -297,11 +318,14 @@ async fn upload_mod(
         .store(&path, &bytes, "application/octet-stream")
         .await?;
 
+    let mut db = data.db().acquire().await?;
+
     update_managed_download_link(version_id, Some(&public_url), &mut db).await?;
 
     // upload logo if not migrating mods
-    if !is_migration {
-        upload_mod_logo(data, mod_id, None, &mut db).await?;
+    if !is_migration && let Err(e) = upload_mod_logo(data, mod_id, None, &mut db).await {
+        tracing::error!(error = ?e, "failed to upload mod logo");
+        return Err(e);
     }
 
     tracing::info!(url = %public_url, "uploaded mod");
@@ -369,7 +393,11 @@ async fn cleanup_old_s3_files(data: &AppData) -> anyhow::Result<()> {
 
     tracing::info!(total = versions.len(), "cleaning up old S3 files");
 
+    let mut db = data.db().acquire().await?;
+
     for record in versions {
+        update_managed_download_link(record.id, None, &mut db).await?;
+
         let path = path_for_mod(&record.mod_id, &record.version);
         if let Err(e) = storage.delete(&path).await {
             tracing::error!(error = ?e, mod_id = %record.mod_id, version = %record.version, %path, "failed to delete old S3 file");
@@ -377,10 +405,6 @@ async fn cleanup_old_s3_files(data: &AppData) -> anyhow::Result<()> {
         }
 
         tracing::debug!(%path, "deleted old S3 file");
-
-        let mut tx = data.db().begin().await?;
-        update_managed_download_link(record.id, None, &mut tx).await?;
-        tx.commit().await?;
     }
 
     Ok(())
@@ -395,13 +419,15 @@ async fn cleanup_old_s3_files(data: &AppData) -> anyhow::Result<()> {
 async fn migrate_one(
     data: &AppData,
     original_url: &str,
+    hash: &str,
     mod_id: &str,
     version: &str,
     version_id: i32,
 ) -> anyhow::Result<()> {
-    let bytes = mod_zip::download_mod(
+    let bytes = mod_zip::download_mod_hash_comp(
         data.check_dns_http_client(),
         original_url,
+        hash,
         data.max_download_mb(),
     )
     .await?;
@@ -425,9 +451,9 @@ async fn migrate_existing_mods_to_s3(data: &AppData) -> anyhow::Result<()> {
 
     // gets the latest approved version of each mod for each supported GD version
     let versions = sqlx::query!(
-        "SELECT final_q.id, final_q.version, final_q.download_link, final_q.mv_id FROM (
-            SELECT DISTINCT ON (q.mv_id) q.id, q.version, q.download_link, q.mv_id, q.gd FROM (
-                SELECT DISTINCT ON (m.id, mgv.gd, mv.geode_major) m.id, mv.name, mv.version, mv.download_link, mv.managed_download_link, mv.id as mv_id, mgv.gd
+        "SELECT final_q.id, final_q.version, final_q.download_link, final_q.hash, final_q.mv_id FROM (
+            SELECT DISTINCT ON (q.mv_id) q.id, q.version, q.download_link, q.hash, q.mv_id, q.gd FROM (
+                SELECT DISTINCT ON (m.id, mgv.gd, mv.geode_major) m.id, mv.name, mv.version, mv.download_link, mv.hash, mv.managed_download_link, mv.id as mv_id, mgv.gd
                 FROM MODS m
                 INNER JOIN mod_versions mv ON m.id = mv.mod_id
                 INNER JOIN mod_version_statuses mvs ON mvs.mod_version_id = mv.id
@@ -453,6 +479,7 @@ async fn migrate_existing_mods_to_s3(data: &AppData) -> anyhow::Result<()> {
             if migrate_one(
                 data,
                 &record.download_link,
+                &record.hash,
                 &record.id,
                 &record.version,
                 record.mv_id,
@@ -528,6 +555,57 @@ async fn migrate_loader_versions_to_s3(data: &AppData) -> anyhow::Result<()> {
     Ok(())
 }
 
+async fn run_s3_migrations(data: Arc<AppData>) {
+    let mut interval = tokio::time::interval(Duration::from_hours(3));
+    interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+    loop {
+        interval.tick().await;
+
+        let d = data.clone();
+        let pass = tokio::spawn(
+            async move {
+                let _ = migrate_existing_mods_to_s3(&d).await;
+                let _ = migrate_loader_versions_to_s3(&d).await;
+            }
+            .in_current_span(),
+        );
+
+        if let Err(e) = pass.await {
+            tracing::error!(error = ?e, "S3 periodic migration panicked");
+        }
+    }
+}
+
+const S3_CONCURRENCY: u32 = 4;
+
+async fn run_s3_cleanup(data: Arc<AppData>, permits: Arc<tokio::sync::Semaphore>) {
+    let mut interval = tokio::time::interval(Duration::from_mins(30));
+    interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+    loop {
+        interval.tick().await;
+
+        let _exclusive_permit = permits
+            .clone()
+            .acquire_many_owned(S3_CONCURRENCY)
+            .await
+            .unwrap();
+
+        let d = data.clone();
+        let task = tokio::spawn(
+            async move {
+                let _ = cleanup_old_s3_files(&d).await;
+            }
+            .in_current_span(),
+        );
+
+        if let Err(e) = task.await {
+            tracing::error!(error = ?e, "S3 cleanup panicked");
+        }
+    }
+}
+
 pub async fn run_s3_worker(data: Arc<AppData>) {
     if data.cdn_storage().is_none() {
         return;
@@ -536,28 +614,20 @@ pub async fn run_s3_worker(data: Arc<AppData>) {
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     data.init_s3_sender(tx);
 
-    let s_data = data.clone();
-    tokio::spawn(async move {
-        let _ = migrate_existing_mods_to_s3(&s_data).await;
-    });
+    let permits = Arc::new(tokio::sync::Semaphore::new(S3_CONCURRENCY as usize));
 
-    let s_data2 = data.clone();
-    tokio::spawn(async move {
-        let _ = migrate_loader_versions_to_s3(&s_data2).await;
-    });
+    tokio::spawn(run_s3_cleanup(data.clone(), permits.clone()).in_current_span());
+    tokio::spawn(run_s3_migrations(data.clone()).in_current_span());
 
-    let mut interval = tokio::time::interval(Duration::from_mins(30));
-
-    loop {
-        tokio::select! {
-            queued = rx.recv() => {
-                let Some(queued) = queued else { break };
-                let _ = process_task(&data, queued.task, false, queued.request_id).await;
+    while let Some(queued) = rx.recv().await {
+        let permit = permits.clone().acquire_owned().await.unwrap();
+        let d = data.clone();
+        tokio::spawn(
+            async move {
+                let _permit = permit;
+                let _ = process_task(&d, queued.task, false, queued.request_id).await;
             }
-
-            _ = interval.tick() => {
-                let _ = cleanup_old_s3_files(&data).await;
-            },
-        };
+            .in_current_span(),
+        );
     }
 }

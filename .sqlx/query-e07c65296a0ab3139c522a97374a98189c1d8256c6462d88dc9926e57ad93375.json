@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE github_login_attempts\n        SET \"interval\" = GREATEST(\"interval\", COALESCE($2, \"interval\" + 5)),\n            last_poll = NOW()\n        WHERE uid = $1\n        RETURNING \"interval\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "interval",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "github_login_attempts",
+            "name": "interval"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e07c65296a0ab3139c522a97374a98189c1d8256c6462d88dc9926e57ad93375"
+}
