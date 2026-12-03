@@ -4,6 +4,7 @@ use std::{
 };
 
 use anyhow::Context;
+use ipnetwork::IpNetwork;
 use moka::future::Cache;
 use tokio::sync::mpsc::{Sender, error::TrySendError};
 
@@ -35,6 +36,7 @@ pub struct AppData {
     max_download_mb: u32,
     port: u16,
     debug: bool,
+    trusted_proxies: Vec<IpNetwork>,
 
     mods_cache: Cache<IndexQueryParams, ApiResponse<PaginatedData<Mod>>>,
     http_client: reqwest::Client,
@@ -66,6 +68,7 @@ pub struct AppDataBuilder {
     max_download_mb: Option<u32>,
     mods_cache: Option<Cache<IndexQueryParams, ApiResponse<PaginatedData<Mod>>>>,
     debug: Option<bool>,
+    trusted_proxies: Option<Vec<IpNetwork>>,
     http_client: Option<reqwest::Client>,
     check_dns_http_client: Option<reqwest::Client>,
 }
@@ -89,6 +92,7 @@ impl AppDataBuilder {
             max_download_mb: None,
             mods_cache: None,
             debug: None,
+            trusted_proxies: None,
             http_client: None,
             check_dns_http_client: None,
         }
@@ -170,6 +174,7 @@ impl AppDataBuilder {
             max_download_mb: self.max_download_mb.unwrap_or(250),
             port: self.port.unwrap_or(3000),
             debug: self.debug.unwrap_or(false),
+            trusted_proxies: self.trusted_proxies.unwrap_or_default(),
             mods_cache: self.mods_cache.unwrap_or_else(|| {
                 Cache::builder()
                     .max_capacity(256)
@@ -216,6 +221,11 @@ impl AppDataBuilder {
 
     pub fn debug(mut self, debug: bool) -> Self {
         self.debug = Some(debug);
+        self
+    }
+
+    pub fn trusted_proxies(mut self, trusted_proxies: Vec<IpNetwork>) -> Self {
+        self.trusted_proxies = Some(trusted_proxies);
         self
     }
 
@@ -280,6 +290,24 @@ fn env_bool(name: &str) -> anyhow::Result<Option<bool>> {
     }
 }
 
+fn env_ip_networks(name: &str) -> anyhow::Result<Option<Vec<IpNetwork>>> {
+    let Ok(value) = dotenvy::var(name) else {
+        return Ok(None);
+    };
+
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            entry
+                .parse::<IpNetwork>()
+                .with_context(|| format!("Invalid IP or CIDR in {name}: {entry:?}"))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()
+        .map(Some)
+}
+
 pub async fn build_config() -> anyhow::Result<AppData> {
     let env_url = dotenvy::var("DATABASE_URL")?;
 
@@ -315,6 +343,10 @@ pub async fn build_config() -> anyhow::Result<AppData> {
     AppData::builder(pool)
         .maybe(port, AppDataBuilder::port)
         .maybe(env_bool("APP_DEBUG")?, AppDataBuilder::debug)
+        .maybe(
+            env_ip_networks("TRUSTED_PROXIES")?,
+            AppDataBuilder::trusted_proxies,
+        )
         .maybe(dotenvy::var("APP_URL").ok(), AppDataBuilder::app_url)
         .maybe(dotenvy::var("FRONT_URL").ok(), AppDataBuilder::front_url)
         .maybe(github_credentials, |builder, (id, secret)| {
@@ -376,6 +408,10 @@ impl AppData {
 
     pub fn debug(&self) -> bool {
         self.debug
+    }
+
+    pub fn trusted_proxies(&self) -> &[IpNetwork] {
+        &self.trusted_proxies
     }
 
     pub fn static_storage(&self) -> &PublicDisk {

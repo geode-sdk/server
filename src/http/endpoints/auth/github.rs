@@ -1,5 +1,5 @@
 use actix_web::http::StatusCode;
-use actix_web::{HttpResponse, Responder, dev::ConnectionInfo, post, web};
+use actix_web::{HttpResponse, Responder, post, web};
 use serde::Deserialize;
 use sqlx::{Acquire, types::ipnetwork::IpNetwork};
 use utoipa::ToSchema;
@@ -13,6 +13,7 @@ use crate::database::repository::{
 };
 use crate::http::endpoints::auth::TokensResponse;
 use crate::http::error::ApiError;
+use crate::http::extractors::ip::ClientIp;
 use crate::http::response::ApiResponse;
 
 #[derive(Deserialize, ToSchema)]
@@ -45,20 +46,12 @@ pub fn router_config(cfg: &mut web::ServiceConfig) {
 #[tracing::instrument(skip_all)]
 pub async fn start_github_login(
     data: web::Data<AppData>,
-    info: ConnectionInfo,
+    ClientIp(client_ip): ClientIp,
 ) -> Result<impl Responder, ApiError> {
     let mut pool = data.db().acquire().await?;
     let client = data.github_client();
 
-    let Some(ip) = info.realip_remote_addr() else {
-        return Err(ApiError::InternalError(
-            "Couldn't get IP from request".into(),
-        ));
-    };
-
-    let net: IpNetwork = ip.parse().or(Err(ApiError::InternalError(
-        "Couldn't get IP from request".into(),
-    )))?;
+    let net = IpNetwork::from(client_ip);
 
     let result = client.start_polling_auth(net, &mut pool).await?;
     Ok(web::Json(ApiResponse {
@@ -160,7 +153,7 @@ pub async fn github_web_callback(
 pub async fn poll_github_login(
     json: web::Json<PollParams>,
     data: web::Data<AppData>,
-    connection_info: ConnectionInfo,
+    ClientIp(client_ip): ClientIp,
 ) -> Result<impl Responder, ApiError> {
     let mut pool = data.db().acquire().await?;
 
@@ -170,15 +163,7 @@ pub async fn poll_github_login(
         .await?
         .ok_or(ApiError::NotFound("Couldn't find login attempt".into()))?;
 
-    let net: IpNetwork = connection_info
-        .realip_remote_addr()
-        .ok_or(ApiError::BadRequest(
-            "No IP address detected from request".into(),
-        ))?
-        .parse()
-        .or(Err(ApiError::BadRequest(
-            "Failed to parse IP address from request".into(),
-        )))?;
+    let net = IpNetwork::from(client_ip);
 
     if attempt.ip.ip() != net.ip() {
         return Err(ApiError::BadRequest(

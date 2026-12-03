@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use actix_web::{HttpResponse, Responder, dev::ConnectionInfo, get, post, put, web};
+use actix_web::{HttpResponse, Responder, get, post, put, web};
 use serde::Deserialize;
 use sqlx::{Acquire, types::ipnetwork::IpNetwork};
 use utoipa::{IntoParams, ToSchema};
@@ -16,6 +16,7 @@ use crate::events::mod_created::{
     NewUnverifiedModVersionCreated,
 };
 use crate::http::error::ApiError;
+use crate::http::extractors::ip::ClientIp;
 use crate::mod_zip::{self, download_mod};
 use crate::s3_worker::S3WorkerTask;
 use crate::types::models;
@@ -173,8 +174,7 @@ pub async fn get_one(
 
     let gd: Option<GDVersionEnum> = match query.gd {
         Some(ref gd) => Some(
-            GDVersionEnum::from_str(gd)
-                .or(Err(ApiError::BadRequest("Invalid gd".to_string())))?,
+            GDVersionEnum::from_str(gd).or(Err(ApiError::BadRequest("Invalid gd".to_string())))?,
         ),
         None => None,
     };
@@ -223,7 +223,7 @@ pub async fn download_version(
     path: web::Path<GetOnePath>,
     data: web::Data<AppData>,
     query: web::Query<DownloadQuery>,
-    info: ConnectionInfo,
+    ClientIp(client_ip): ClientIp,
 ) -> Result<impl Responder, ApiError> {
     let mut pool = data.db().acquire().await?;
     let mod_version = {
@@ -254,31 +254,23 @@ pub async fn download_version(
             .finish());
     }
 
-    let Some(ip) = info.realip_remote_addr() else {
-        return Err(ApiError::InternalError(
-            "Couldn't detect IP address of client".into(),
-        ));
-    };
+    let net = IpNetwork::from(client_ip);
 
-    let net = ip.parse::<IpNetwork>().ok();
+    let mut tx = pool.begin().await?;
 
-    if let Some(net) = net {
-        let mut tx = pool.begin().await?;
+    let downloaded_mod_previously =
+        mod_downloads::has_downloaded_mod(net, &mod_version.mod_id, &mut tx).await?;
+    let inserted = mod_downloads::create(net, mod_version.id, &mut tx).await?;
 
-        let downloaded_mod_previously =
-            mod_downloads::has_downloaded_mod(net, &mod_version.mod_id, &mut tx).await?;
-        let inserted = mod_downloads::create(net, mod_version.id, &mut tx).await?;
+    if inserted {
+        mod_versions::increment_downloads(mod_version.id, &mut tx).await?;
 
-        if inserted {
-            mod_versions::increment_downloads(mod_version.id, &mut tx).await?;
-
-            if !downloaded_mod_previously {
-                mods::increment_downloads(&mod_version.mod_id, &mut tx).await?;
-            }
+        if !downloaded_mod_previously {
+            mods::increment_downloads(&mod_version.mod_id, &mut tx).await?;
         }
-
-        let _ = tx.commit().await;
     }
+
+    tx.commit().await?;
 
     Ok(HttpResponse::Found()
         .append_header(("Location", url))
