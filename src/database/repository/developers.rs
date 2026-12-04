@@ -8,6 +8,9 @@ use sqlx::types::chrono::DateTime;
 use std::collections::HashMap;
 use uuid::Uuid;
 
+const LOGIN_INFO_EMAIL_IDX: &str = "developer_login_info_email_lower_idx";
+const LOGIN_INFO_PKEY: &str = "developer_login_info_pkey";
+
 #[tracing::instrument(skip_all, fields(query = ?query))]
 pub async fn index(
     query: Option<&str>,
@@ -626,6 +629,7 @@ pub async fn get_bans(
     .map_err(|e| e.into())
 }
 
+
 #[tracing::instrument(skip_all, fields(developer_id = %id))]
 pub async fn finalize_email_setup(
     id: i32,
@@ -633,8 +637,6 @@ pub async fn finalize_email_setup(
     password: &str,
     conn: &mut PgConnection,
 ) -> Result<(), DatabaseError> {
-    const LOGIN_INFO_PKEY: &str = "developer_login_info_pkey";
-    const LOGIN_INFO_EMAIL_IDX: &str = "developer_login_info_email_lower_idx";
 
     let verified_at = Utc::now();
     let email_str = email.email().to_string().to_lowercase();
@@ -746,7 +748,15 @@ pub async fn change_email(
     )
     .execute(&mut *conn)
     .await
-    .inspect_err(|e| tracing::error!("{:?}", e))?;
+    .map_err(|e| match e.unique_violation_constraint() {
+        Some(LOGIN_INFO_EMAIL_IDX) => {
+            DatabaseError::Conflict("This email address is already taken".into())
+        }
+        _ => {
+            tracing::error!("{:?}", e);
+            e.into()
+        }
+    })?;
 
     sqlx::query!(
         "DELETE FROM email_change_requests WHERE developer_id = $1",

@@ -165,7 +165,7 @@ struct FinalizeEmailChange {
         (status = 204, description = "Email changed"),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Change request not found"),
-        (status = 409, description = "You don't actually an email setup or you already have the requested address (should never happen)")
+        (status = 409, description = "The new email address is already taken / You don't actually an email setup or you already have the requested address (should never happen)")
     ),
     security(
         ("bearer_token" = [])
