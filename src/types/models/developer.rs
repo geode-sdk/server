@@ -17,7 +17,7 @@ pub struct Developer {
     pub display_name: String,
     pub verified: bool,
     pub admin: bool,
-    pub github_id: i64,
+    pub github_id: Option<i64>,
 }
 
 pub struct DeveloperEmailLogin {
@@ -33,7 +33,7 @@ pub struct SelfDeveloper {
     pub display_name: String,
     pub verified: bool,
     pub admin: bool,
-    pub github_id: i64,
+    pub github_id: Option<i64>,
     pub has_accepted_mod: bool,
     pub email: Option<String>,
 }
