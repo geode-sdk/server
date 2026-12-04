@@ -1594,7 +1594,7 @@ dependencies = [
 
 [[package]]
 name = "geode-index"
-version = "0.61.3"
+version = "0.61.4"
 dependencies = [
  "actix-cors",
  "actix-files",
