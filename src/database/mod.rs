@@ -8,6 +8,8 @@ pub mod repository;
 pub enum DatabaseError {
     #[error("Invalid input: {0}")]
     InvalidInput(String),
+    #[error("{0}")]
+    Conflict(String),
     #[error("Unknown database error")]
     SqlxError(#[from] sqlx::Error),
 }
@@ -22,4 +24,16 @@ where
         .await
         .inspect_err(|e| tracing::error!("Failed to run migrations: {e}"))?;
     Ok(())
+}
+
+trait SqlxErrorExt {
+    fn unique_violation_constraint(&self) -> Option<&str>;
+}
+
+impl SqlxErrorExt for sqlx::Error {
+    fn unique_violation_constraint(&self) -> Option<&str> {
+        self.as_database_error()
+            .filter(|e| e.is_unique_violation())
+            .and_then(|e| e.constraint())
+    }
 }

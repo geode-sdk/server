@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_setup_requests\n        (developer_id, email, password, expires_at, token)\n        VALUES\n        ($1, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b217edf2c5dc4e9419eb2d4537946d675cb91f96b03f2d950d660d7c452eebb"
+}

@@ -1,10 +1,8 @@
 use std::time::Duration;
 
+use ipnetwork::IpNetwork;
 use serde::Serialize;
-use sqlx::types::{
-    chrono::{DateTime, Utc},
-    ipnetwork::IpNetwork,
-};
+use sqlx::types::chrono::{DateTime, Utc};
 
 #[derive(Serialize)]
 pub struct StoredLoginAttempt {

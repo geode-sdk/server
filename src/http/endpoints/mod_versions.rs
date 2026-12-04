@@ -1,8 +1,9 @@
 use std::str::FromStr;
 
 use actix_web::{HttpResponse, Responder, get, post, put, web};
+use ipnetwork::IpNetwork;
 use serde::Deserialize;
-use sqlx::{Acquire, types::ipnetwork::IpNetwork};
+use sqlx::Acquire;
 use utoipa::{IntoParams, ToSchema};
 use validator::Validate;
 

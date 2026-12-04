@@ -1,7 +1,8 @@
 use actix_web::http::StatusCode;
 use actix_web::{HttpResponse, Responder, post, web};
+use ipnetwork::IpNetwork;
 use serde::Deserialize;
-use sqlx::{Acquire, types::ipnetwork::IpNetwork};
+use sqlx::Acquire;
 use utoipa::ToSchema;
 use uuid::Uuid;
 

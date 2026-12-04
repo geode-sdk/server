@@ -9,7 +9,9 @@ use sqlx::Acquire;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+pub mod database;
 pub mod github;
+pub mod registration;
 
 #[derive(Serialize, ToSchema)]
 struct TokensResponse {
@@ -25,7 +27,9 @@ struct RefreshBody {
 pub fn router_config(cfg: &mut web::ServiceConfig) {
     cfg
         .service(refresh_token)
-        .configure(github::router_config);
+        .configure(database::router_config)
+        .configure(github::router_config)
+        .configure(registration::router_config);
 }
 
 /// Refresh an access token using a refresh token
