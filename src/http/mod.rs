@@ -3,7 +3,7 @@ use actix_web::{
     App, HttpMessage, HttpServer,
     body::MessageBody,
     dev::{Service, ServiceFactory, ServiceRequest, ServiceResponse},
-    web::{self, QueryConfig},
+    web::{self, JsonConfig, QueryConfig},
 };
 use std::sync::Arc;
 use tracing_actix_web::RequestId;
@@ -17,7 +17,10 @@ use crate::{
         auth, deprecations, developers, email_change_requests, health, loader, mod_status_badge,
         mod_version_submissions, mod_versions, mods, passwords, stats, tags,
     },
-    http::{error::query_error_handler, openapi::ApiDoc},
+    http::{
+        error::{json_error_handler, query_error_handler},
+        openapi::ApiDoc,
+    },
 };
 
 pub mod endpoints;
@@ -73,6 +76,7 @@ pub fn create_app(
     let app = App::new()
         .app_data(data.clone())
         .app_data(QueryConfig::default().error_handler(query_error_handler))
+        .app_data(JsonConfig::default().error_handler(json_error_handler))
         .service(SwaggerUi::new("/swagger/{_:.*}").url("/swagger/openapi.json", openapi.clone()))
         .wrap(cors_settings())
         .wrap_fn(|req, srv| {
