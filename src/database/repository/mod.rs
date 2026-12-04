@@ -18,3 +18,4 @@ pub mod mod_versions;
 pub mod mods;
 pub mod password_reset_requests;
 pub mod refresh_tokens;
+pub mod registration_requests;

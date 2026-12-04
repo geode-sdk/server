@@ -55,6 +55,8 @@ use crate::http::endpoints;
     endpoints::loader::get_many,
     endpoints::auth::refresh_token,
     endpoints::auth::database::login,
+    endpoints::auth::registration::register,
+    endpoints::auth::registration::verify_registration,
     endpoints::passwords::forgot_password,
     endpoints::passwords::reset_password,
     endpoints::passwords::change_password,

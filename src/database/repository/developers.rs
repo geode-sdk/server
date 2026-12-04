@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 const LOGIN_INFO_EMAIL_IDX: &str = "developer_login_info_email_lower_idx";
 const LOGIN_INFO_PKEY: &str = "developer_login_info_pkey";
+const USERNAME_IDX: &str = "developers_username_lower_idx";
 
 #[tracing::instrument(skip_all, fields(query = ?query))]
 pub async fn index(
@@ -75,13 +76,45 @@ pub async fn index_count(
     .map_err(|e| e.into())
 }
 
+const MAX_USERNAME_SUFFIX: u32 = 100;
+
 #[tracing::instrument(skip_all, fields(github_id = %github_id, username = %username))]
 pub async fn fetch_or_insert_github(
     github_id: i64,
     username: &str,
     conn: &mut PgConnection,
 ) -> Result<Developer, DatabaseError> {
-    match sqlx::query_as!(
+    if let Some(dev) = find_by_github_id(github_id, conn).await? {
+        return Ok(dev);
+    }
+
+    for suffix in 1..=MAX_USERNAME_SUFFIX {
+        let candidate = match suffix {
+            1 => username.to_owned(),
+            n => format!("{username}_{n}"),
+        };
+
+        if let Some(dev) = try_insert_github(github_id, &candidate, conn).await? {
+            return Ok(dev);
+        }
+
+        // check for races on create - very rare!!
+        if let Some(dev) = find_by_github_id(github_id, conn).await? {
+            return Ok(dev);
+        }
+    }
+
+    tracing::error!("no free username found for GitHub user {username}");
+    Err(DatabaseError::Conflict(
+        "Could not find a free username for this account".into(),
+    ))
+}
+
+async fn find_by_github_id(
+    github_id: i64,
+    conn: &mut PgConnection,
+) -> Result<Option<Developer>, DatabaseError> {
+    sqlx::query_as!(
         Developer,
         "SELECT
             id,
@@ -96,23 +129,21 @@ pub async fn fetch_or_insert_github(
     )
     .fetch_optional(&mut *conn)
     .await
-    .inspect_err(|e| tracing::error!("{:?}", e))?
-    {
-        Some(dev) => Ok(dev),
-        None => Ok(insert_github(github_id, username, conn).await?),
-    }
+    .inspect_err(|e| tracing::error!("{:?}", e))
+    .map_err(|e| e.into())
 }
 
-#[tracing::instrument(skip_all, fields(github_id = %github_id, username = %username))]
-async fn insert_github(
+/// Returns None if the GitHub id or the username is already taken.
+async fn try_insert_github(
     github_id: i64,
     username: &str,
     conn: &mut PgConnection,
-) -> Result<Developer, DatabaseError> {
+) -> Result<Option<Developer>, DatabaseError> {
     sqlx::query_as!(
         Developer,
         "INSERT INTO developers(username, display_name, github_user_id)
         VALUES ($1, $1, $2)
+        ON CONFLICT DO NOTHING
         RETURNING
             id,
             username,
@@ -123,7 +154,7 @@ async fn insert_github(
         username,
         github_id
     )
-    .fetch_one(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await
     .inspect_err(|e| tracing::error!("{:?}", e))
     .map_err(|e| e.into())
@@ -179,6 +210,31 @@ pub async fn get_many_by_id(
 
 #[tracing::instrument(skip_all, fields(username = %username))]
 pub async fn get_one_by_username(
+    username: &str,
+    conn: &mut PgConnection,
+) -> Result<Option<Developer>, DatabaseError> {
+    sqlx::query_as!(
+        Developer,
+        "SELECT
+            id,
+            username,
+            display_name,
+            verified,
+            admin,
+            github_user_id as github_id
+        FROM developers
+        WHERE LOWER(username) = LOWER($1)",
+        username
+    )
+    .fetch_optional(&mut *conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))
+    .map_err(|x| x.into())
+}
+
+/// Exact username match first, otherwise the closest username or display name.
+#[tracing::instrument(skip_all, fields(query = %username))]
+pub async fn search_one_by_name(
     username: &str,
     conn: &mut PgConnection,
 ) -> Result<Option<Developer>, DatabaseError> {
@@ -629,6 +685,35 @@ pub async fn get_bans(
     .map_err(|e| e.into())
 }
 
+
+#[tracing::instrument(skip_all, fields(username = %username))]
+pub async fn insert(
+    username: &str,
+    conn: &mut PgConnection,
+) -> Result<Developer, DatabaseError> {
+    sqlx::query_as!(
+        Developer,
+        "INSERT INTO developers(username, display_name)
+        VALUES ($1, $1)
+        RETURNING
+            id,
+            username,
+            display_name,
+            verified,
+            admin,
+            github_user_id as github_id",
+        username
+    )
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(|e| match e.unique_violation_constraint() {
+        Some(USERNAME_IDX) => DatabaseError::Conflict("This username is already taken".into()),
+        _ => {
+            tracing::error!("{:?}", e);
+            e.into()
+        }
+    })
+}
 
 #[tracing::instrument(skip_all, fields(developer_id = %id))]
 pub async fn finalize_email_setup(
