@@ -5,6 +5,7 @@ pub mod developers;
 pub mod email_change_requests;
 pub mod email_setup_requests;
 pub mod geode_versions;
+pub mod github_link_requests;
 pub mod github_login_attempts;
 pub mod github_web_logins;
 pub mod incompatibilities;

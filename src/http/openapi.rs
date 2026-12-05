@@ -47,6 +47,8 @@ use crate::http::endpoints;
     endpoints::developers::get_developer_ban,
     endpoints::email_change_requests::start_email_change,
     endpoints::email_change_requests::finalize_email_change,
+    endpoints::auth::github::start_github_link,
+    endpoints::auth::github::github_link_callback,
     endpoints::auth::github::unlink_github,
     endpoints::tags::index,
     endpoints::tags::detailed_index,

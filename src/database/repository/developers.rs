@@ -11,6 +11,7 @@ use uuid::Uuid;
 const LOGIN_INFO_EMAIL_IDX: &str = "developer_login_info_email_lower_idx";
 const LOGIN_INFO_PKEY: &str = "developer_login_info_pkey";
 const USERNAME_IDX: &str = "developers_username_lower_idx";
+const GITHUB_ID_IDX: &str = "developers_github_user_id_idx";
 
 #[tracing::instrument(skip_all, fields(query = ?query))]
 pub async fn index(
@@ -757,6 +758,39 @@ pub async fn finalize_email_setup(
     .execute(&mut *conn)
     .await
     .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    Ok(())
+}
+
+#[tracing::instrument(skip_all, fields(developer_id = %id, github_id = %github_id))]
+pub async fn link_github(
+    id: i32,
+    github_id: i64,
+    conn: &mut PgConnection,
+) -> Result<(), DatabaseError> {
+    let result = sqlx::query!(
+        "UPDATE developers SET github_user_id = $2
+        WHERE id = $1 AND github_user_id IS NULL",
+        id,
+        github_id
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| match e.unique_violation_constraint() {
+        Some(GITHUB_ID_IDX) => DatabaseError::Conflict(
+            "This GitHub account is already linked to another developer".into(),
+        ),
+        _ => {
+            tracing::error!("{:?}", e);
+            e.into()
+        }
+    })?;
+
+    if result.rows_affected() == 0 {
+        return Err(DatabaseError::Conflict(
+            "You already have a GitHub account linked".into(),
+        ));
+    }
 
     Ok(())
 }
