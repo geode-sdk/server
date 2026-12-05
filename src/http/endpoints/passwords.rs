@@ -277,6 +277,11 @@ pub async fn change_password(
         return Err(ApiError::BadRequest("Invalid password".into()));
     }
 
+    data.rate_limiters()
+        .password_check_per_developer
+        .reset(&developer.id)
+        .await;
+
     let password_hash = auth::password::hash(json.password, pepper).await?;
 
     let mut conn = data.db().acquire().await?;

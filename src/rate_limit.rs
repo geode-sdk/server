@@ -148,6 +148,10 @@ where
 
         Ok(())
     }
+
+    pub async fn reset(&self, key: &K) {
+        self.store.invalidate(key).await;
+    }
 }
 
 #[cfg(test)]
@@ -176,6 +180,28 @@ mod tests {
             assert!(limiter.attempt_at("key", t0).await.is_ok(), "attempt {i}");
         }
         assert!(limiter.attempt_at("key", t0).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn reset_clears_only_that_key() {
+        let limiter = limiter(1);
+        let t0 = Instant::now();
+
+        limiter.attempt_at("key", t0).await.unwrap();
+        limiter.attempt_at("other", t0).await.unwrap();
+        assert!(limiter.attempt_at("key", t0).await.is_err());
+
+        limiter.reset(&"key").await;
+
+        assert!(limiter.attempt_at("key", t0).await.is_ok());
+        assert!(limiter.attempt_at("other", t0).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn reset_of_unknown_key_is_noop() {
+        let limiter = limiter(1);
+        limiter.reset(&"missing").await;
+        assert!(limiter.attempt_at("missing", Instant::now()).await.is_ok());
     }
 
     #[tokio::test]

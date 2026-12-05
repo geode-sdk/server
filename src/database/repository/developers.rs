@@ -762,6 +762,26 @@ pub async fn finalize_email_setup(
 }
 
 #[tracing::instrument(skip_all, fields(developer_id = %id))]
+pub async fn unlink_github(id: i32, conn: &mut PgConnection) -> Result<(), DatabaseError> {
+    let result = sqlx::query!(
+        "UPDATE developers SET github_user_id = NULL
+        WHERE id = $1 AND github_user_id IS NOT NULL",
+        id
+    )
+    .execute(&mut *conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    if result.rows_affected() == 0 {
+        return Err(DatabaseError::Conflict(
+            "You don't have a GitHub account linked".into(),
+        ));
+    }
+
+    Ok(())
+}
+
+#[tracing::instrument(skip_all, fields(developer_id = %id))]
 pub async fn set_password(
     id: i32,
     password_hash: &str,

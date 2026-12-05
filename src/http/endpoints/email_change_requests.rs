@@ -122,6 +122,11 @@ pub async fn start_email_change(
         return Err(ApiError::BadRequest("Invalid password".into()));
     }
 
+    data.rate_limiters()
+        .password_check_per_developer
+        .reset(&developer.id)
+        .await;
+
     let expiry_date = now.add(Duration::minutes(30));
     let uuid = Uuid::new_v4();
     let endpoint = format!("{}/email/change/verify?token={}", data.front_url(), uuid);
