@@ -401,6 +401,8 @@ struct StartEmailConfigurationPayload {
     email: EmailAddress,
     #[validate(length(min = auth::password::PASSWORD_MIN, max = auth::password::PASSWORD_MAX))]
     password: Password,
+    #[validate(must_match(other = "password", message = "passwords do not match"))]
+    password_confirmation: Password,
     /// Force remove the existing request if not expired
     force: Option<bool>,
 }
