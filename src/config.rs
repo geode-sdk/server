@@ -11,6 +11,7 @@ use tokio::sync::mpsc::{Sender, error::TrySendError};
 
 use crate::{
     auth::github::GithubClient,
+    crypto::{self, Encryptor},
     dns::{ValidateDnsResolver, validate_url},
     email::{
         SmtpConfig, SmtpSecurity, blocklist::Blocklist, lettre::LettreBackend, mailer::Mailer,
@@ -42,6 +43,7 @@ pub struct AppData {
     port: u16,
     debug: bool,
     password_hash_pepper: Option<String>,
+    encryptor: Option<Arc<Encryptor>>,
     trusted_proxies: Vec<IpNetwork>,
     rate_limiters: RateLimiters,
 
@@ -82,6 +84,7 @@ pub struct AppDataBuilder {
     http_client: Option<reqwest::Client>,
     check_dns_http_client: Option<reqwest::Client>,
     password_hash_pepper: Option<String>,
+    encryptor: Option<Encryptor>,
     smtp_config: Option<SmtpConfig>,
     mailer: Option<Mailer>,
     email_blocklist: Option<Blocklist>,
@@ -111,6 +114,7 @@ impl AppDataBuilder {
             http_client: None,
             check_dns_http_client: None,
             password_hash_pepper: None,
+            encryptor: None,
             smtp_config: None,
             mailer: None,
             email_blocklist: None,
@@ -169,6 +173,12 @@ impl AppDataBuilder {
             );
         }
 
+        if self.encryptor.is_none() {
+            tracing::warn!(
+                "No ENCRYPTION_KEYS configured, features that store encrypted data (such as TOTP) are disabled."
+            );
+        }
+
         if !debug
             && self
                 .smtp_config
@@ -223,6 +233,7 @@ impl AppDataBuilder {
             port: self.port.unwrap_or(3000),
             debug,
             password_hash_pepper: self.password_hash_pepper,
+            encryptor: self.encryptor.map(Arc::new),
             trusted_proxies: self.trusted_proxies.unwrap_or_default(),
             rate_limiters: self.rate_limiters.unwrap_or_default(),
             mods_cache: self.mods_cache.unwrap_or_else(|| {
@@ -339,6 +350,11 @@ impl AppDataBuilder {
         self
     }
 
+    pub fn encryptor(mut self, encryptor: Encryptor) -> Self {
+        self.encryptor = Some(encryptor);
+        self
+    }
+
     /// Used to build the default SMTP mailer. Ignored if a mailer is set with `mailer()`.
     pub fn smtp_config(mut self, smtp_config: SmtpConfig) -> Self {
         self.smtp_config = Some(smtp_config);
@@ -366,6 +382,24 @@ fn env_bool(name: &str) -> anyhow::Result<Option<bool>> {
         "0" | "false" | "no" | "n" | "off" | "" => Ok(Some(false)),
         _ => anyhow::bail!("Invalid boolean value for {name}: {value:?}"),
     }
+}
+
+fn env_encryptor() -> anyhow::Result<Option<Encryptor>> {
+    let keys = dotenvy::var("ENCRYPTION_KEYS").unwrap_or_default();
+    let keys = crypto::parse_keys(&keys).context("Invalid ENCRYPTION_KEYS")?;
+    if keys.is_empty() {
+        return Ok(None);
+    }
+
+    let current_version = dotenvy::var("ENCRYPTION_KEY_CURRENT")
+        .context("ENCRYPTION_KEY_CURRENT must be set when ENCRYPTION_KEYS is")?
+        .trim()
+        .parse::<u8>()
+        .context("Invalid ENCRYPTION_KEY_CURRENT, expected 0-255")?;
+
+    Encryptor::new(keys, current_version)
+        .context("Invalid encryption key configuration")
+        .map(Some)
 }
 
 fn env_ip_networks(name: &str) -> anyhow::Result<Option<Vec<IpNetwork>>> {
@@ -453,6 +487,7 @@ pub async fn build_config() -> anyhow::Result<AppData> {
             dotenvy::var("PASSWORD_HASH_PEPPER").ok(),
             AppDataBuilder::password_hash_pepper,
         )
+        .maybe(env_encryptor()?, AppDataBuilder::encryptor)
         .maybe(smtp_config, AppDataBuilder::smtp_config)
         .maybe(email_blocklist, AppDataBuilder::email_blocklist)
         .cdn_storage(cdn_storage)
@@ -502,6 +537,10 @@ impl AppData {
 
     pub fn password_hash_pepper(&self) -> Option<&String> {
         self.password_hash_pepper.as_ref()
+    }
+
+    pub fn encryptor(&self) -> Option<&Encryptor> {
+        self.encryptor.as_deref()
     }
 
     pub fn trusted_proxies(&self) -> &[IpNetwork] {
