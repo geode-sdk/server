@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE developers SET github_user_id = $2\n        WHERE id = $1 AND github_user_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e54b0e4778c4a088aa01e3dee480aa0fd392549a305a7de3c2ac330e0ea60ab"
+}
