@@ -1,8 +1,7 @@
 use actix_web::{route, web};
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(health);
+    cfg.service(health);
 }
 
 /// Health check endpoint

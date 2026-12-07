@@ -12,12 +12,12 @@ use crate::database::repository::mod_versions;
 use crate::database::repository::mods;
 use crate::database::repository::mods::ModLogo;
 use crate::database::repository::{dependencies, deprecations, mod_version_submissions};
-use crate::http::error::ApiError;
 use crate::events::mod_created::NewUnverifiedModVersionCreated;
 use crate::events::mod_feature::ModFeaturedEvent;
+use crate::http::error::ApiError;
 use crate::http::extractors::auth::Auth;
-use crate::mod_zip;
 use crate::http::response::ApiResponse;
+use crate::mod_zip;
 use crate::types::api::PaginatedData;
 use crate::types::mod_json::ModJson;
 use crate::types::models;
@@ -44,8 +44,7 @@ pub struct CreateQueryParams {
 
 // `get_mod_updates` must be registered before `get`, or "updates" is captured as `{id}`
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(index)
+    cfg.service(index)
         .service(get_mod_updates)
         .service(get)
         .service(create)

@@ -26,6 +26,7 @@ pub struct RateLimiters {
     pub login_per_ip: RateLimiter<IpKey>,
     pub login_per_email: RateLimiter<String>,
     pub password_check_per_developer: RateLimiter<i32>,
+    pub totp_check_per_developer: RateLimiter<i32>,
     pub forgot_password_per_ip: RateLimiter<IpKey>,
     pub register_per_ip: RateLimiter<IpKey>,
     pub register_per_email: RateLimiter<String>,
@@ -37,6 +38,11 @@ impl Default for RateLimiters {
             login_per_ip: RateLimiter::new(Duration::from_mins(1), 10, IP_CAPACITY),
             login_per_email: RateLimiter::new(Duration::from_mins(15), 20, EMAIL_CAPACITY),
             password_check_per_developer: RateLimiter::new(
+                Duration::from_mins(15),
+                5,
+                DEVELOPER_CAPACITY,
+            ),
+            totp_check_per_developer: RateLimiter::new(
                 Duration::from_mins(15),
                 5,
                 DEVELOPER_CAPACITY,

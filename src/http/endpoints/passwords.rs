@@ -7,6 +7,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::http::reauth::reauth;
 use crate::{
     auth::{self, password::Password},
     config::AppData,
@@ -249,42 +250,20 @@ pub async fn change_password(
     let json = json.into_inner();
     let developer = auth.developer()?;
 
-    let login_info = {
-        let mut conn = data.db().acquire().await?;
-        developers::find_login_data_for_developer(developer.id, &mut conn)
-            .await?
-            .ok_or_else(|| {
-                ApiError::Conflict(
-                    "You don't have email login set up. Use /v1/me/email/setup".into(),
-                )
-            })?
-    };
-
-    data.rate_limiters()
-        .password_check_per_developer
-        .attempt(developer.id)
-        .await?;
-
     let pepper = data.password_hash_pepper().cloned();
+    let mut conn = data.db().acquire().await?;
 
-    if !auth::password::verify(
-        login_info.password_hash,
+    reauth(
+        developer.id,
         json.current_password,
+        &data.rate_limiters().password_check_per_developer,
         pepper.clone(),
+        &mut conn,
     )
-    .await?
-    {
-        return Err(ApiError::BadRequest("Invalid password".into()));
-    }
-
-    data.rate_limiters()
-        .password_check_per_developer
-        .reset(&developer.id)
-        .await;
+    .await?;
 
     let password_hash = auth::password::hash(json.password, pepper).await?;
 
-    let mut conn = data.db().acquire().await?;
     let mut tx = conn.begin().await?;
     developers::set_password(developer.id, &password_hash, &mut tx).await?;
     developers::revoke_sessions(developer.id, &mut tx).await?;

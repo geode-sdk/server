@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE totp_developer\n        SET last_used_step = $2\n        WHERE developer_id = $1\n        AND last_used_step < $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "64c22035da4972d3e64469b59df9fbcd4bfd91b180f60d3c23489959e3ad1618"
+}

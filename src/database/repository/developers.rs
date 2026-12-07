@@ -686,12 +686,8 @@ pub async fn get_bans(
     .map_err(|e| e.into())
 }
 
-
 #[tracing::instrument(skip_all, fields(username = %username))]
-pub async fn insert(
-    username: &str,
-    conn: &mut PgConnection,
-) -> Result<Developer, DatabaseError> {
+pub async fn insert(username: &str, conn: &mut PgConnection) -> Result<Developer, DatabaseError> {
     sqlx::query_as!(
         Developer,
         "INSERT INTO developers(username, display_name)
@@ -723,7 +719,6 @@ pub async fn finalize_email_setup(
     password: &str,
     conn: &mut PgConnection,
 ) -> Result<(), DatabaseError> {
-
     let verified_at = Utc::now();
     let email_str = email.email().to_string().to_lowercase();
 
@@ -739,9 +734,9 @@ pub async fn finalize_email_setup(
     .execute(&mut *conn)
     .await
     .map_err(|e| match e.unique_violation_constraint() {
-        Some(LOGIN_INFO_PKEY) => DatabaseError::Conflict(
-            "This account already has email login configured".into(),
-        ),
+        Some(LOGIN_INFO_PKEY) => {
+            DatabaseError::Conflict("This account already has email login configured".into())
+        }
         Some(LOGIN_INFO_EMAIL_IDX) => {
             DatabaseError::Conflict("This email address is already taken".into())
         }
@@ -849,6 +844,7 @@ pub async fn revoke_sessions(id: i32, conn: &mut PgConnection) -> Result<(), Dat
     super::email_setup_requests::delete_for_developer(id, conn).await?;
     super::email_change_requests::delete(id, conn).await?;
     super::password_reset_requests::delete_for_developer(id, conn).await?;
+    super::mfa_login_challenges::delete_for_developer(id, conn).await?;
 
     Ok(())
 }

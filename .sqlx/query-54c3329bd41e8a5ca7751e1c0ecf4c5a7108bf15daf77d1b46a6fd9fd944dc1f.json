@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE totp_developer\n        SET confirmed_at = NOW(),\n            expires_at = NULL\n        WHERE developer_id = $1\n        AND confirmed_at IS NULL\n        AND expires_at > NOW()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54c3329bd41e8a5ca7751e1c0ecf4c5a7108bf15daf77d1b46a6fd9fd944dc1f"
+}

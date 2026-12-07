@@ -86,6 +86,8 @@ ipnetwork = "0.21"
 chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 zeroize = "1.9.2"
 base64 = "0.22"
+getrandom = "0.4"
+totp-rs = { version = "6.0.0", features = ["gen_secret", "otpauth", "zeroize"] }
 
 [profile.release]
 lto = true

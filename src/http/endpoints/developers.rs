@@ -10,9 +10,7 @@ use validator::Validate;
 
 use crate::auth::{self, password::Password};
 use crate::config::AppData;
-use crate::database::repository::{
-    auth_tokens, developers, email_setup_requests, mods,
-};
+use crate::database::repository::{auth_tokens, developers, email_setup_requests, mods, totp};
 use crate::email::blocklist::ApprovedEmailAddress;
 use crate::email::mailer::{EmailBody, OutgoingEmail};
 use crate::email::{EmailAddress, templates};
@@ -389,10 +387,11 @@ pub async fn get_me(auth: Auth, data: web::Data<AppData>) -> Result<impl Respond
 
     let has_accepted_mod = developers::has_accepted_mod(dev.id, &mut pool).await?;
     let email = developers::get_email(dev.id, &mut pool).await?;
+    let recovery_codes_remaining = totp::remaining_recovery_codes(dev.id, &mut pool).await?;
 
     Ok(HttpResponse::Ok().json(ApiResponse {
         error: "".to_string(),
-        payload: dev.to_self_developer(has_accepted_mod, email),
+        payload: dev.to_self_developer(has_accepted_mod, email, recovery_codes_remaining),
     }))
 }
 

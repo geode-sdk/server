@@ -24,8 +24,7 @@ pub struct StatusBadgeQuery {
 }
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(status_badge);
+    cfg.service(status_badge);
 }
 
 #[utoipa::path(

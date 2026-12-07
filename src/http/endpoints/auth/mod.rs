@@ -25,8 +25,7 @@ struct RefreshBody {
 }
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(refresh_token)
+    cfg.service(refresh_token)
         .configure(database::router_config)
         .configure(github::router_config)
         .configure(registration::router_config);

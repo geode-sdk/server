@@ -15,7 +15,7 @@ use crate::{
     config::AppData,
     http::endpoints::{
         auth, deprecations, developers, email_change_requests, health, loader, mod_status_badge,
-        mod_version_submissions, mod_versions, mods, passwords, stats, tags,
+        mod_version_submissions, mod_versions, mods, passwords, stats, tags, totp,
     },
     http::{
         error::{json_error_handler, query_error_handler},
@@ -28,7 +28,9 @@ pub mod error;
 pub mod extractors;
 pub mod response;
 
+mod mfa;
 mod openapi;
+mod reauth;
 
 tokio::task_local! {
     pub static REQUEST_ID: Uuid;
@@ -48,6 +50,7 @@ fn router_config(cfg: &mut web::ServiceConfig) {
             .configure(stats::router_config)
             .configure(email_change_requests::router_config)
             .configure(passwords::router_config)
+            .configure(totp::router_config)
             .configure(loader::router_config),
     )
     .configure(health::router_config);

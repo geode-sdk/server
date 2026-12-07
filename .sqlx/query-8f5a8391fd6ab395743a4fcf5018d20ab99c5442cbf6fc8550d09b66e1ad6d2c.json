@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mfa_login_challenges\n        SET attempts = attempts + 1\n        WHERE token_hash = $1\n        AND expires_at > NOW()\n        AND attempts < $2\n        RETURNING developer_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "developer_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mfa_login_challenges",
+            "name": "developer_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8f5a8391fd6ab395743a4fcf5018d20ab99c5442cbf6fc8550d09b66e1ad6d2c"
+}

@@ -38,6 +38,9 @@ pub struct SelfDeveloper {
     pub github_id: Option<i64>,
     pub has_accepted_mod: bool,
     pub email: Option<String>,
+    pub totp_enabled: bool,
+    /// Unused recovery codes, `null` when TOTP is not enabled
+    pub recovery_codes_remaining: Option<i64>,
 }
 
 impl Developer {
@@ -45,6 +48,7 @@ impl Developer {
         &self,
         has_accepted_mod: bool,
         email: Option<String>,
+        recovery_codes_remaining: Option<i64>,
     ) -> SelfDeveloper {
         SelfDeveloper {
             id: self.id,
@@ -55,6 +59,8 @@ impl Developer {
             github_id: self.github_id,
             has_accepted_mod,
             email,
+            totp_enabled: recovery_codes_remaining.is_some(),
+            recovery_codes_remaining,
         }
     }
 }

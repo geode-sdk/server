@@ -2,6 +2,7 @@ pub mod cli;
 pub mod config;
 pub mod crypto;
 pub mod logging;
+pub mod totp;
 
 mod abbreviate;
 mod auth;

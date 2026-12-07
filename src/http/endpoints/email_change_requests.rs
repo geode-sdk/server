@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::http::reauth::reauth;
 use crate::{
     auth::{self, password::Password},
     config::AppData,
@@ -76,17 +77,17 @@ pub async fn start_email_change(
 
     let email = ApprovedEmailAddress::parse(json.email.clone(), data.email_blocklist())?;
 
-    let existing_email_login = {
+    {
         let mut conn = data.db().acquire().await?;
 
-        let existing_email_login =
-            repository::developers::find_login_data_for_developer(developer.id, &mut conn)
-                .await?
-                .ok_or_else(|| {
-                    ApiError::Conflict(
-                        "You don't have your email address setup. Use /v1/me/email/setup".into(),
-                    )
-                })?;
+        let existing_email_login = reauth(
+            developer.id,
+            json.password,
+            &data.rate_limiters().password_check_per_developer,
+            data.password_hash_pepper().cloned(),
+            &mut conn,
+        )
+        .await?;
 
         let exists = repository::email_change_requests::find_one(developer.id, &mut conn).await?;
 
@@ -106,26 +107,7 @@ pub async fn start_email_change(
                 "Your new email cannot be the same as your current email".into(),
             ));
         }
-
-        existing_email_login
-    };
-
-    data.rate_limiters()
-        .password_check_per_developer
-        .attempt(developer.id)
-        .await?;
-
-    let password_hash = existing_email_login.password_hash.clone();
-    let pepper = data.password_hash_pepper().cloned();
-
-    if !auth::password::verify(password_hash, json.password, pepper).await? {
-        return Err(ApiError::BadRequest("Invalid password".into()));
     }
-
-    data.rate_limiters()
-        .password_check_per_developer
-        .reset(&developer.id)
-        .await;
 
     let expiry_date = now.add(Duration::minutes(30));
     let uuid = Uuid::new_v4();

@@ -35,8 +35,7 @@ struct GetOnePath {
 }
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(get_one)
+    cfg.service(get_one)
         .service(create_version)
         .service(get_many);
 }

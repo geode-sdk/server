@@ -8,9 +8,9 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::auth::github::DevicePollResult;
 use crate::auth::password::Password;
 use crate::auth::{self, AuthenticationError};
-use crate::auth::github::DevicePollResult;
 use crate::config::AppData;
 use crate::database::repository::{
     auth_tokens, developers, github_link_requests, github_login_attempts, github_web_logins,
@@ -23,6 +23,7 @@ use crate::http::endpoints::auth::TokensResponse;
 use crate::http::error::ApiError;
 use crate::http::extractors::auth::Auth;
 use crate::http::extractors::ip::ClientIp;
+use crate::http::reauth::reauth;
 use crate::http::response::ApiResponse;
 
 #[derive(Deserialize, ToSchema)]
@@ -199,15 +200,20 @@ pub async fn poll_github_login(
             return Err(AuthenticationError::UserAuthPending.into());
         }
         DevicePollResult::SlowDown { interval } => {
-            let Some(new_interval) = github_login_attempts::slow_down(uuid, interval, &mut pool).await?
+            let Some(new_interval) =
+                github_login_attempts::slow_down(uuid, interval, &mut pool).await?
             else {
                 return Err(ApiError::BadRequest("Login attempt expired".into()));
             };
-            return Err(ApiError::TooManyRequests(format!("Polling too fast, poll every {new_interval} seconds")));
+            return Err(ApiError::TooManyRequests(format!(
+                "Polling too fast, poll every {new_interval} seconds"
+            )));
         }
         DevicePollResult::Expired | DevicePollResult::Denied => {
             github_login_attempts::remove(uuid, &mut pool).await?;
-            return Err(ApiError::BadRequest("Login attempt expired or was denied".into()));
+            return Err(ApiError::BadRequest(
+                "Login attempt expired or was denied".into(),
+            ));
         }
     };
 
@@ -454,28 +460,14 @@ pub async fn unlink_github(
 
     let mut conn = data.db().acquire().await?;
 
-    let login_info = developers::find_login_data_for_developer(developer.id, &mut conn)
-        .await?
-        .ok_or_else(|| {
-            ApiError::Conflict(
-                "Set up email login before unlinking GitHub".into(),
-            )
-        })?;
-
-    data.rate_limiters()
-        .password_check_per_developer
-        .attempt(developer.id)
-        .await?;
-
-    let pepper = data.password_hash_pepper().cloned();
-    if !auth::password::verify(login_info.password_hash, json.password, pepper).await? {
-        return Err(ApiError::BadRequest("Invalid password".into()));
-    }
-
-    data.rate_limiters()
-        .password_check_per_developer
-        .reset(&developer.id)
-        .await;
+    let login_info = reauth(
+        developer.id,
+        json.password,
+        &data.rate_limiters().password_check_per_developer,
+        data.password_hash_pepper().cloned(),
+        &mut conn,
+    )
+    .await?;
 
     developers::unlink_github(developer.id, &mut conn).await?;
 

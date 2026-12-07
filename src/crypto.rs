@@ -7,6 +7,8 @@ use chacha20poly1305::{
 };
 use zeroize::Zeroizing;
 
+use crate::http::error::ApiError;
+
 use Error::{DecryptionFailed, EncryptionFailed};
 
 pub const KEY_SIZE: usize = 32;
@@ -74,6 +76,19 @@ pub enum Error {
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+impl From<Error> for ApiError {
+    fn from(value: Error) -> Self {
+        match &value {
+            Error::UnknownKeyVersion(version) => tracing::error!(
+                "encrypted data uses key version {version}, which is missing from ENCRYPTION_KEYS"
+            ),
+            _ => tracing::error!("encryption error: {value:?}"),
+        }
+
+        ApiError::InternalError("Internal server error".into())
+    }
+}
 
 #[derive(sqlx::Type)]
 #[sqlx(transparent)]

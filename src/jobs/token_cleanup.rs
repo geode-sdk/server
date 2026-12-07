@@ -1,6 +1,7 @@
 use crate::database::repository::{
-    auth_tokens, email_change_requests, email_setup_requests, github_link_requests, github_login_attempts,
-    password_reset_requests, refresh_tokens, registration_requests,
+    auth_tokens, email_change_requests, email_setup_requests, github_link_requests,
+    github_login_attempts, mfa_login_challenges, password_reset_requests, refresh_tokens,
+    registration_requests, totp,
 };
 use sqlx::PgConnection;
 
@@ -13,6 +14,8 @@ pub async fn token_cleanup(conn: &mut PgConnection) -> anyhow::Result<()> {
     github_login_attempts::cleanup(conn).await?;
     registration_requests::cleanup(conn).await?;
     github_link_requests::cleanup(conn).await?;
+    mfa_login_challenges::cleanup(conn).await?;
+    totp::cleanup(conn).await?;
 
     Ok(())
 }
