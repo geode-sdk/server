@@ -6,9 +6,7 @@ use crate::{database::DatabaseError, email::blocklist::ApprovedEmailAddress};
 
 pub struct EmailChangeRequestRow {
     pub developer_id: i32,
-    pub token: Uuid,
     pub new_email: String,
-    pub created_at: DateTime<Utc>,
     pub expires_at: DateTime<Utc>,
 }
 
@@ -18,9 +16,7 @@ pub async fn find_one(
 ) -> Result<Option<EmailChangeRequestRow>, DatabaseError> {
     sqlx::query_as!(
         EmailChangeRequestRow,
-        "SELECT
-            developer_id, token, new_email,
-            created_at, expires_at
+        "SELECT developer_id, new_email, expires_at
         FROM email_change_requests
         WHERE developer_id = $1",
         id
@@ -37,9 +33,7 @@ pub async fn find_one_by_token(
 ) -> Result<Option<EmailChangeRequestRow>, DatabaseError> {
     sqlx::query_as!(
         EmailChangeRequestRow,
-        "SELECT
-            developer_id, token, new_email,
-            created_at, expires_at
+        "SELECT developer_id, new_email, expires_at
         FROM email_change_requests
         WHERE token = $1",
         token
@@ -62,9 +56,7 @@ pub async fn create(
         "INSERT INTO email_change_requests
         (developer_id, token, new_email, expires_at)
         VALUES ($1, $2, $3, $4)
-        RETURNING
-            developer_id, token, new_email,
-            created_at, expires_at",
+        RETURNING developer_id, new_email, expires_at",
         id,
         token,
         new_email.email().to_string(),
