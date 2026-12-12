@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT mod_version_id, repository, workflow_path, git_ref, commit_sha, run_id\n        FROM mod_version_provenance\n        WHERE mod_version_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mod_version_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "mod_version_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repository",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "repository"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "workflow_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "workflow_path"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "git_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "git_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "commit_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "commit_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "run_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "run_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6ecee5859cd92d607a2ab1099e0140090d6e556d8efa8fb829454c5c90f10854"
+}
