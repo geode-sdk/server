@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM trusted_publishers WHERE id = $1 AND mod_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c8cb98c97de5f4aa68ef5e78db3b62c193a62ad46481d5762b4f80f2b48c2cb2"
+}

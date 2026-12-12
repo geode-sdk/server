@@ -1,0 +1,172 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id, tp.repository_name,\n            tp.workflow_path, tp.environment, tp.allowed_events, tp.allowed_ref_patterns,\n            tp.created_by, tp.created_at, developers.display_name as created_by_display_name, tp.last_used_at\n        FROM trusted_publishers tp\n        JOIN developers ON tp.created_by = developers.id\n        WHERE tp.mod_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mod_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "mod_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "repository_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "repository_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "repository_owner_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "repository_owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "repository_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "repository_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "workflow_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "workflow_path"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "environment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "environment"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "allowed_events",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "allowed_events"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "allowed_ref_patterns",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "allowed_ref_patterns"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_by",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_by_display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "developers",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "last_used_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "last_used_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "b5318814a175561b50a24495778bbb87f2072a5728a5e175ec80494fab2c468c"
+}

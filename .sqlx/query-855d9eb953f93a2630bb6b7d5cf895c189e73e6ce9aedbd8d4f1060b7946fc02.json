@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM oidc_used_jtis WHERE expires_at <= NOW()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "855d9eb953f93a2630bb6b7d5cf895c189e73e6ce9aedbd8d4f1060b7946fc02"
+}

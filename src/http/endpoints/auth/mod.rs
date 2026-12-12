@@ -10,6 +10,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 pub mod github;
+pub mod oidc;
 
 #[derive(Serialize, ToSchema)]
 struct TokensResponse {
@@ -23,9 +24,9 @@ struct RefreshBody {
 }
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(refresh_token)
-        .configure(github::router_config);
+    cfg.service(refresh_token)
+        .configure(github::router_config)
+        .configure(oidc::router_config);
 }
 
 /// Refresh an access token using a refresh token

@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO publish_tokens\n            (token_hash, publisher_id, repository, workflow_path,\n            git_ref, commit_sha, run_id, expires_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n        RETURNING token_hash, publisher_id, repository, workflow_path,\n        git_ref, commit_sha, run_id, expires_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "token_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "token_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "publisher_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "publisher_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "repository",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "repository"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "workflow_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "workflow_path"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "git_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "git_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "commit_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "commit_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "run_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "adc69103fc81ae21b149e92af8ee89b422b8bf3bfa9267b3504db0f353893d79"
+}

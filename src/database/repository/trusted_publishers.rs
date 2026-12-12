@@ -1,0 +1,246 @@
+use chrono::{DateTime, Utc};
+use sqlx::PgConnection;
+
+use crate::{
+    database::DatabaseError, http::endpoints::trusted_publishers::CreateTrustedPublisherPayload, types::models::trusted_publisher::{ModVersionProvenance, PublishToken, TrustedPublisher},
+};
+
+pub async fn get_for_mod(
+    id: &str,
+    conn: &mut PgConnection,
+) -> Result<Vec<TrustedPublisher>, DatabaseError> {
+    sqlx::query_as!(
+        TrustedPublisher,
+        "SELECT
+            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id, tp.repository_name,
+            tp.workflow_path, tp.environment, tp.allowed_events, tp.allowed_ref_patterns,
+            tp.created_by, tp.created_at, developers.display_name as created_by_display_name, tp.last_used_at
+        FROM trusted_publishers tp
+        JOIN developers ON tp.created_by = developers.id
+        WHERE tp.mod_id = $1
+        ",
+        id
+    )
+    .fetch_all(conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))
+    .map_err(|e| e.into())
+}
+
+pub async fn create(
+    mod_id: &str,
+    payload: &CreateTrustedPublisherPayload,
+    workflow_path: String,
+    repository_name: String,
+    repository_id: i64,
+    repository_owner_id: i64,
+    created_by: i32,
+    conn: &mut PgConnection,
+) -> Result<TrustedPublisher, DatabaseError> {
+    sqlx::query_as!(
+        TrustedPublisher,
+        "INSERT INTO trusted_publishers
+            (mod_id, repository_id, repository_owner_id, repository_name,
+            workflow_path, environment, allowed_events, allowed_ref_patterns, created_by)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING
+            id, mod_id, repository_id, repository_owner_id, repository_name,
+            workflow_path, environment, allowed_events, allowed_ref_patterns,
+            created_by, created_at, last_used_at,
+            (SELECT display_name FROM developers WHERE id = created_by) AS \"created_by_display_name!\"",
+        mod_id,
+        repository_id,
+        repository_owner_id,
+        repository_name,
+        workflow_path,
+        payload.environment,
+        &payload.allowed_events,
+        payload.allowed_ref_patterns.as_deref(),
+        created_by
+    )
+    .fetch_one(conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))
+    .map_err(|e| e.into())
+}
+
+pub async fn delete(id: i32, mod_id: &str, conn: &mut PgConnection) -> Result<bool, DatabaseError> {
+    let result = sqlx::query!(
+        "DELETE FROM trusted_publishers WHERE id = $1 AND mod_id = $2",
+        id,
+        mod_id
+    )
+    .execute(conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn used(id: i32, conn: &mut PgConnection) -> Result<(), DatabaseError> {
+    sqlx::query!(
+        "UPDATE trusted_publishers
+        SET last_used_at = NOW()
+        WHERE id = $1",
+        id,
+    )
+    .execute(conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    Ok(())
+}
+
+pub async fn mark_jti(
+    jti: String,
+    exp: DateTime<Utc>,
+    conn: &mut PgConnection,
+) -> Result<bool, DatabaseError> {
+    let result = sqlx::query!(
+        "INSERT INTO oidc_used_jtis
+            (jti, expires_at)
+        VALUES ($1, $2)
+        ON CONFLICT DO NOTHING",
+        jti,
+        exp,
+    )
+    .execute(conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    Ok(result.rows_affected() == 0)
+}
+
+pub async fn create_publish_token(
+    hash: String,
+    pid: i32,
+    provenance: ModVersionProvenance,
+    exp: DateTime<Utc>,
+    conn: &mut PgConnection,
+) -> Result<PublishToken, DatabaseError> {
+    let row = sqlx::query!(
+        "INSERT INTO publish_tokens
+            (token_hash, publisher_id, repository, workflow_path,
+            git_ref, commit_sha, run_id, expires_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING token_hash, publisher_id, repository, workflow_path,
+        git_ref, commit_sha, run_id, expires_at",
+        hash,
+        pid,
+        provenance.repository,
+        provenance.workflow_path,
+        provenance.git_ref,
+        provenance.commit_sha,
+        provenance.run_id,
+        exp,
+    )
+    .fetch_one(conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    Ok(PublishToken {
+        token_hash: row.token_hash,
+        publisher_id: row.publisher_id,
+        provenance: ModVersionProvenance {
+            repository: row.repository,
+            workflow_path: row.workflow_path,
+            git_ref: row.git_ref,
+            commit_sha: row.commit_sha,
+            run_id: row.run_id,
+        },
+        expires_at: row.expires_at,
+    })
+}
+
+#[derive(sqlx::FromRow)]
+struct PublisherFromTokenHashRow {
+    pub id: i32,
+    pub mod_id: String,
+    pub repository_id: i64,
+    pub repository_owner_id: i64,
+    pub repository_name: String,
+    pub allowed_workflow_path: String,
+    pub environment: Option<String>,
+    pub allowed_events: Vec<String>,
+    pub allowed_ref_patterns: Option<Vec<String>>,
+    pub created_by: i32,
+    pub created_by_display_name: String,
+    pub created_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub repository: String,
+    pub workflow_path: String,
+    pub git_ref: String,
+    pub commit_sha: String,
+    pub run_id: String,
+}
+
+pub async fn get_publisher_from_token_hash(
+    hash: String,
+    conn: &mut PgConnection,
+) -> Result<Option<(TrustedPublisher, ModVersionProvenance)>, DatabaseError> {
+    let result = sqlx::query_as!(
+        PublisherFromTokenHashRow,
+        "SELECT
+            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id,
+            tp.repository_name, tp.workflow_path as allowed_workflow_path, tp.environment,
+            tp.allowed_events, tp.allowed_ref_patterns, tp.created_by,
+            tp.created_at, tp.last_used_at, pt.repository, pt.workflow_path,
+            pt.git_ref, pt.commit_sha, pt.run_id, developers.display_name as created_by_display_name
+        FROM publish_tokens pt
+        JOIN trusted_publishers tp ON tp.id = pt.publisher_id
+        JOIN developers ON tp.created_by = developers.id
+        WHERE pt.token_hash = $1 AND pt.expires_at > NOW()",
+        hash,
+    )
+    .fetch_optional(conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    if let Some(result) = result {
+        let publisher = TrustedPublisher {
+            id: result.id,
+            mod_id: result.mod_id,
+            repository_id: result.repository_id,
+            repository_owner_id: result.repository_owner_id,
+            repository_name: result.repository_name,
+            workflow_path: result.allowed_workflow_path,
+            environment: result.environment,
+            allowed_events: result.allowed_events,
+            allowed_ref_patterns: result.allowed_ref_patterns,
+            created_by: result.created_by,
+            created_by_display_name: result.created_by_display_name,
+            created_at: result.created_at,
+            last_used_at: result.last_used_at,
+        };
+
+        let provenance = ModVersionProvenance {
+            repository: result.repository,
+            workflow_path: result.workflow_path,
+            git_ref: result.git_ref,
+            commit_sha: result.commit_sha,
+            run_id: result.run_id,
+        };
+
+        return Ok(Some((publisher, provenance)))
+    }
+
+    Ok(None)
+}
+
+pub async fn cleanup_publish_tokens(conn: &mut PgConnection) -> Result<(), DatabaseError> {
+    sqlx::query!("DELETE FROM publish_tokens WHERE expires_at <= NOW()")
+        .execute(conn)
+        .await
+        .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    Ok(())
+}
+
+pub async fn cleanup_oidc_jtis(conn: &mut PgConnection) -> Result<(), DatabaseError> {
+    sqlx::query!("DELETE FROM oidc_used_jtis WHERE expires_at <= NOW()")
+        .execute(conn)
+        .await
+        .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    Ok(())
+}

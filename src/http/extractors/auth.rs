@@ -4,8 +4,8 @@ use crate::auth::AuthenticationError;
 use crate::config::AppData;
 use crate::database::repository::developers;
 use crate::http::error::ApiError;
+use crate::http::extractors::{BearerToken, parse_token};
 use crate::types::models::developer::Developer;
-use actix_web::http::header::HeaderMap;
 use actix_web::{FromRequest, HttpRequest, web};
 use futures::Future;
 use uuid::Uuid;
@@ -73,30 +73,23 @@ impl FromRequest for Auth {
             };
 
             let mut pool = data.db().acquire().await?;
-            match developers::find_by_token(&token, &mut pool).await? {
-                None => Ok(Auth {
-                    developer: None,
-                    token: Some(token),
-                }),
-                Some(dev) => Ok(Auth {
-                    developer: Some(dev),
-                    token: Some(token),
-                }),
+            match token {
+                BearerToken::Access(token) => {
+                    match developers::find_by_token(&token, &mut pool).await? {
+                        None => Ok(Auth {
+                            developer: None,
+                            token: Some(token),
+                        }),
+                        Some(dev) => Ok(Auth {
+                            developer: Some(dev),
+                            token: Some(token),
+                        }),
+                    }
+                }
+                BearerToken::Publish(_) => {
+                    Err(ApiError::Authentication(AuthenticationError::InvalidToken))
+                }
             }
         })
     }
-}
-
-fn parse_token(map: &HeaderMap) -> Option<Uuid> {
-    map.get("Authorization")
-        .and_then(|header| header.to_str().ok())
-        .and_then(|str| -> Option<&str> {
-            let split = str.split(' ').collect::<Vec<&str>>();
-            if split.len() != 2 || split[0] != "Bearer" {
-                None
-            } else {
-                Some(split[1])
-            }
-        })
-        .and_then(|str| Uuid::try_parse(str).ok())
 }
