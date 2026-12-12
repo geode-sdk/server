@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use sqlx::PgConnection;
 
 use crate::{database::DatabaseError, types::models::trusted_publisher::ModVersionProvenance};
@@ -19,6 +21,37 @@ pub async fn get(
     .await
     .inspect_err(|e| tracing::error!("{:?}", e))
     .map_err(|e| e.into())
+}
+
+pub async fn get_for_versions(
+    version_ids: &[i32],
+    conn: &mut PgConnection,
+) -> Result<HashMap<i32, ModVersionProvenance>, DatabaseError> {
+    let rows = sqlx::query!(
+        "SELECT mod_version_id, repository, workflow_path, git_ref, commit_sha, run_id
+        FROM mod_version_provenance
+        WHERE mod_version_id = ANY($1)",
+        version_ids
+    )
+    .fetch_all(conn)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            (
+                r.mod_version_id,
+                ModVersionProvenance {
+                    repository: r.repository,
+                    workflow_path: r.workflow_path,
+                    git_ref: r.git_ref,
+                    commit_sha: r.commit_sha,
+                    run_id: r.run_id,
+                },
+            )
+        })
+        .collect())
 }
 
 pub async fn set(
