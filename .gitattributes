@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.rs diff=rust
+*.md diff=markdown
+
+.sqlx/*.json linguist-generated
