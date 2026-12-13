@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO email_change_requests\n        (developer_id, token, new_email, expires_at)\n        VALUES ($1, $2, $3, $4)\n        RETURNING\n            developer_id, token, new_email,\n            created_at, expires_at",
+  "query": "INSERT INTO email_change_requests\n        (developer_id, token, new_email, expires_at)\n        VALUES ($1, $2, $3, $4)\n        RETURNING developer_id, new_email, expires_at",
   "describe": {
     "columns": [
       {
@@ -16,17 +16,6 @@
       },
       {
         "ordinal": 1,
-        "name": "token",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "email_change_requests",
-            "name": "token"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
         "name": "new_email",
         "type_info": "Text",
         "origin": {
@@ -37,18 +26,7 @@
         }
       },
       {
-        "ordinal": 3,
-        "name": "created_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "email_change_requests",
-            "name": "created_at"
-          }
-        }
-      },
-      {
-        "ordinal": 4,
+        "ordinal": 2,
         "name": "expires_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,10 +48,8 @@
     "nullable": [
       false,
       false,
-      false,
-      false,
       false
     ]
   },
-  "hash": "5ceda72798689fd18a185ec6232a96c868f7eb1c7f731a9b91acb5d1b8252808"
+  "hash": "e27994c14f109bc9f247720926f88ca0539975c42b4668c35d62a039aaffc379"
 }

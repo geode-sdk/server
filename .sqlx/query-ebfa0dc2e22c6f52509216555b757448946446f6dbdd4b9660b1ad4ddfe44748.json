@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM registration_requests\n        WHERE token_hash = $1\n        AND expires_at > NOW()\n        RETURNING email, username, password as password_hash",
+  "query": "DELETE FROM registration_requests\n        WHERE token_hash = $1\n        AND expires_at > NOW()\n        RETURNING email, username",
   "describe": {
     "columns": [
       {
@@ -24,17 +24,6 @@
             "name": "username"
           }
         }
-      },
-      {
-        "ordinal": 2,
-        "name": "password_hash",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "registration_requests",
-            "name": "password"
-          }
-        }
       }
     ],
     "parameters": {
@@ -44,9 +33,8 @@
     },
     "nullable": [
       false,
-      false,
       false
     ]
   },
-  "hash": "d82cd0b34d2c3a771213f59f3120ab1f08bca90c2123e4396c37be04a00c91d4"
+  "hash": "ebfa0dc2e22c6f52509216555b757448946446f6dbdd4b9660b1ad4ddfe44748"
 }

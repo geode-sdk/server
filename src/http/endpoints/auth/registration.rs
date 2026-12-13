@@ -2,7 +2,6 @@ use std::str::FromStr;
 
 use actix_web::{HttpResponse, Responder, post, web};
 use chrono::{Duration, Utc};
-use phc::PasswordHash;
 use serde::Deserialize;
 use sqlx::Connection;
 use utoipa::ToSchema;
@@ -37,10 +36,6 @@ struct Register {
     #[validate(length(max = 512))]
     email: EmailAddress,
     username: NewUsername,
-    #[validate(length(min = auth::password::PASSWORD_MIN, max = auth::password::PASSWORD_MAX))]
-    password: Password,
-    #[validate(must_match(other = "password", message = "passwords do not match"))]
-    password_confirmation: Password,
 }
 
 /// Register a new account using email
@@ -102,9 +97,6 @@ pub async fn register(
         }
     }
 
-    let pepper = data.password_hash_pepper().cloned();
-    let password_hash = auth::password::hash(json.password, pepper).await?;
-
     let token = Uuid::new_v4();
     let token_hash = sha256::digest(token.to_string());
     let endpoint = format!("{}/register/verify?token={}", data.front_url(), token);
@@ -122,7 +114,6 @@ pub async fn register(
     registration_requests::create(
         &email,
         json.username.as_str(),
-        &password_hash,
         &token_hash,
         &(Utc::now() + REGISTRATION_EXPIRY),
         &mut conn,
@@ -135,9 +126,13 @@ pub async fn register(
     }))
 }
 
-#[derive(ToSchema, Deserialize)]
+#[derive(ToSchema, Deserialize, Validate)]
 struct VerifyRegistration {
     token: String,
+    #[validate(length(min = auth::password::PASSWORD_MIN, max = auth::password::PASSWORD_MAX))]
+    password: Password,
+    #[validate(must_match(other = "password", message = "passwords do not match"))]
+    password_confirmation: Password,
 }
 
 /// Finish registration
@@ -148,7 +143,7 @@ struct VerifyRegistration {
     request_body = VerifyRegistration,
     responses(
         (status = 200, description = "Account created", body = inline(ApiResponse<TokensResponse>)),
-        (status = 400, description = "Email domain is blocked"),
+        (status = 400, description = "Email domain is blocked / invalid input"),
         (status = 404, description = "Verification link is invalid or has expired"),
         (status = 409, description = "Username or email address was taken in the meantime"),
         (status = 500, description = "Server error")
@@ -160,6 +155,10 @@ pub async fn verify_registration(
     data: web::Data<AppData>,
     json: web::Json<VerifyRegistration>,
 ) -> Result<impl Responder, ApiError> {
+    json.validate()?;
+
+    let json = json.into_inner();
+
     let invalid_link =
         || ApiError::NotFound("This verification link is invalid or has expired".into());
 
@@ -183,15 +182,11 @@ pub async fn verify_registration(
         data.email_blocklist(),
     )?;
 
-    if let Err(e) = PasswordHash::new(&request.password_hash) {
-        tracing::error!("Invalid hashed password in RegistrationRequest: {e}");
-        return Err(ApiError::InternalError(
-            "Failed to read password from registration request. Please register again.".into(),
-        ));
-    }
+    let pepper = data.password_hash_pepper().cloned();
+    let password_hash: String = auth::password::hash(json.password, pepper).await?;
 
     let developer = developers::insert(&request.username, &mut tx).await?;
-    developers::finalize_email_setup(developer.id, &email, &request.password_hash, &mut tx).await?;
+    developers::finalize_email_setup(developer.id, &email, &password_hash, &mut tx).await?;
 
     let access_token = auth_tokens::generate_token(developer.id, true, &mut tx).await?;
     let refresh_token = refresh_tokens::generate_token(developer.id, &mut tx).await?;

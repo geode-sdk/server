@@ -6,14 +6,12 @@ use crate::{database::DatabaseError, email::blocklist::ApprovedEmailAddress};
 pub struct RegistrationRequest {
     pub email: String,
     pub username: String,
-    pub password_hash: String,
 }
 
 #[tracing::instrument(skip_all, fields(username = %username))]
 pub async fn create(
     email: &ApprovedEmailAddress,
     username: &str,
-    password_hash: &str,
     token_hash: &str,
     expires_at: &DateTime<Utc>,
     conn: &mut PgConnection,
@@ -21,18 +19,16 @@ pub async fn create(
     let email = email.email().to_string().to_lowercase();
 
     sqlx::query!(
-        "INSERT INTO registration_requests (email, username, password, token_hash, expires_at)
-        VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO registration_requests (email, username, token_hash, expires_at)
+        VALUES ($1, $2, $3, $4)
         ON CONFLICT (email)
         DO UPDATE SET
             username = EXCLUDED.username,
-            password = EXCLUDED.password,
             token_hash = EXCLUDED.token_hash,
             created_at = NOW(),
             expires_at = EXCLUDED.expires_at",
         email,
         username,
-        password_hash,
         token_hash,
         expires_at
     )
@@ -53,7 +49,7 @@ pub async fn consume(
         "DELETE FROM registration_requests
         WHERE token_hash = $1
         AND expires_at > NOW()
-        RETURNING email, username, password as password_hash",
+        RETURNING email, username",
         token_hash
     )
     .fetch_optional(&mut *conn)
