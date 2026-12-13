@@ -183,10 +183,11 @@ pub async fn confirm_setup(
     let mut tx = conn.begin().await?;
     if !repository::totp::confirm(developer.id, &mut tx).await? {
         return Err(ApiError::Conflict(
-            "Your TOTP setup is no longer pending, please start it again".into(),
+            "Your request has expired, please start configuring TOTP again".into(),
         ));
     }
     repository::totp::replace_recovery_codes(developer.id, &hashes, &mut tx).await?;
+    repository::developers::revoke_sessions(developer.id, &mut tx).await?;
     tx.commit().await?;
 
     tracing::info!(developer_id = developer.id, "TOTP enabled");
