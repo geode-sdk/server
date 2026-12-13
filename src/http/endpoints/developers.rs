@@ -413,7 +413,8 @@ struct StartEmailConfigurationPayload {
     responses(
         (status = 201, description = "Email setup request started", body = inline(ApiResponse<String>)),
         (status = 401, description = "Unauthorized"),
-        (status = 409, description = "Email already configured")
+        (status = 409, description = "Email already configured"),
+        (status = 429, description = "Too many email setup requests")
     ),
     security(
         ("bearer_token" = [])
@@ -453,7 +454,7 @@ pub async fn setup_email(
 
         if existing_email_login.is_some() {
             return Err(ApiError::Conflict(
-                "You already have a configured email address. Use /v1/me/email/change for changing your email or /v1/me/password/change for changing your password".into(),
+                "You already have a configured email address".into(),
             ));
         }
 
@@ -475,6 +476,11 @@ pub async fn setup_email(
             ));
         }
     }
+
+    data.rate_limiters()
+        .email_change_per_developer
+        .attempt(developer.id)
+        .await?;
 
     let pepper = data.password_hash_pepper().cloned();
     let hash = auth::password::hash(json.password, pepper).await?;

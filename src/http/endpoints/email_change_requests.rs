@@ -75,6 +75,11 @@ pub async fn start_email_change(
     let developer = auth.developer()?;
     let now = Utc::now();
 
+    data.rate_limiters()
+        .email_change_per_developer
+        .attempt(developer.id)
+        .await?;
+
     let email = ApprovedEmailAddress::parse(json.email.clone(), data.email_blocklist())?;
 
     {
