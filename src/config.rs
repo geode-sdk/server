@@ -484,7 +484,7 @@ pub async fn build_config() -> anyhow::Result<AppData> {
         )
         .maybe(max_download_mb, AppDataBuilder::max_download_mb)
         .maybe(
-            dotenvy::var("PASSWORD_HASH_PEPPER").ok(),
+            dotenvy::var("PASSWORD_HASH_PEPPER").ok().filter(|s| !s.is_empty()),
             AppDataBuilder::password_hash_pepper,
         )
         .maybe(env_encryptor()?, AppDataBuilder::encryptor)
