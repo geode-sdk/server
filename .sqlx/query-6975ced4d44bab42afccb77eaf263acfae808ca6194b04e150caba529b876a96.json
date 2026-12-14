@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT developer_id, new_email, expires_at\n        FROM email_change_requests\n        WHERE developer_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "developer_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "email_change_requests",
+            "name": "developer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "new_email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "email_change_requests",
+            "name": "new_email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "email_change_requests",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6975ced4d44bab42afccb77eaf263acfae808ca6194b04e150caba529b876a96"
+}

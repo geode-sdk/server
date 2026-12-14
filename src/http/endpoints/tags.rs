@@ -7,9 +7,7 @@ use crate::http::response::ApiResponse;
 use crate::types::models::tag::Tag;
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(index)
-        .service(detailed_index);
+    cfg.service(index).service(detailed_index);
 }
 
 /// Get all available tags

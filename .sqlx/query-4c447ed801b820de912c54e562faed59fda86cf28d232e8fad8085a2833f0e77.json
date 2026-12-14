@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT developer_id FROM totp_developer\n        WHERE developer_id = $1\n        AND confirmed_at IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "developer_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "totp_developer",
+            "name": "developer_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4c447ed801b820de912c54e562faed59fda86cf28d232e8fad8085a2833f0e77"
+}

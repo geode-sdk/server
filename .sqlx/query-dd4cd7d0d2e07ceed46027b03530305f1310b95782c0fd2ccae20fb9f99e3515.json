@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO password_reset_requests (developer_id, token_hash, expires_at)\n        VALUES ($1, $2, $3)\n        ON CONFLICT (developer_id)\n        DO UPDATE SET\n            token_hash = EXCLUDED.token_hash,\n            created_at = NOW(),\n            expires_at = EXCLUDED.expires_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dd4cd7d0d2e07ceed46027b03530305f1310b95782c0fd2ccae20fb9f99e3515"
+}

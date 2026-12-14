@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM totp_developer WHERE expires_at < NOW()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "06d869c75c190c6b01b2bc006f794aa3883b0ff8e6ad5c488fc7bc216ea6ffe1"
+}

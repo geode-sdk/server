@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT developer_id FROM password_reset_requests\n        WHERE token_hash = $1\n        AND expires_at > NOW()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "developer_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "password_reset_requests",
+            "name": "developer_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "aee82887851d9f615fe28825795bf3d33426b125aa259290a7fdc517ea6970f1"
+}

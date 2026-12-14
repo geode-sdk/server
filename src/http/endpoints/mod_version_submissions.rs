@@ -1,8 +1,8 @@
-use crate::http::error::ApiError;
 use crate::config::AppData;
 use crate::database::DatabaseError;
 use crate::database::repository::{developers, mod_version_submissions, mod_versions, mods};
 use crate::events::thread_comment::NewThreadComment;
+use crate::http::error::ApiError;
 use crate::http::extractors::auth::Auth;
 use crate::http::response::ApiResponse;
 use crate::types::api::PaginatedData;
@@ -97,8 +97,7 @@ async fn check_submission_lock(
 }
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(get_submission)
+    cfg.service(get_submission)
         .service(get_submission_audit)
         .service(update_submission)
         .service(get_comments)

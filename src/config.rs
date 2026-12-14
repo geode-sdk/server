@@ -1,4 +1,5 @@
 use std::{
+    path::PathBuf,
     sync::{Arc, OnceLock},
     time::Duration,
 };
@@ -10,8 +11,13 @@ use tokio::sync::mpsc::{Sender, error::TrySendError};
 
 use crate::{
     auth::github::GithubClient,
+    crypto::{self, Encryptor},
     dns::{ValidateDnsResolver, validate_url},
+    email::{
+        SmtpConfig, SmtpSecurity, blocklist::Blocklist, lettre::LettreBackend, mailer::Mailer,
+    },
     http::{self, response::ApiResponse},
+    rate_limit::RateLimiters,
     s3_worker::{QueuedS3Task, S3WorkerTask},
     storage::{LocalBackend, PrivateDisk, PublicDisk, S3Backend, S3Configuration},
     types::{
@@ -36,11 +42,16 @@ pub struct AppData {
     max_download_mb: u32,
     port: u16,
     debug: bool,
+    password_hash_pepper: Option<String>,
+    encryptor: Option<Arc<Encryptor>>,
     trusted_proxies: Vec<IpNetwork>,
+    rate_limiters: RateLimiters,
 
     mods_cache: Cache<IndexQueryParams, ApiResponse<PaginatedData<Mod>>>,
     http_client: reqwest::Client,
     check_dns_http_client: reqwest::Client,
+    mailer: Option<Mailer>,
+    email_blocklist: Option<Blocklist>,
 
     s3_sender: OnceLock<Sender<QueuedS3Task>>,
 }
@@ -69,8 +80,14 @@ pub struct AppDataBuilder {
     mods_cache: Option<Cache<IndexQueryParams, ApiResponse<PaginatedData<Mod>>>>,
     debug: Option<bool>,
     trusted_proxies: Option<Vec<IpNetwork>>,
+    rate_limiters: Option<RateLimiters>,
     http_client: Option<reqwest::Client>,
     check_dns_http_client: Option<reqwest::Client>,
+    password_hash_pepper: Option<String>,
+    encryptor: Option<Encryptor>,
+    smtp_config: Option<SmtpConfig>,
+    mailer: Option<Mailer>,
+    email_blocklist: Option<Blocklist>,
 }
 
 impl AppDataBuilder {
@@ -93,8 +110,14 @@ impl AppDataBuilder {
             mods_cache: None,
             debug: None,
             trusted_proxies: None,
+            rate_limiters: None,
             http_client: None,
             check_dns_http_client: None,
+            password_hash_pepper: None,
+            encryptor: None,
+            smtp_config: None,
+            mailer: None,
+            email_blocklist: None,
         }
     }
 
@@ -142,6 +165,41 @@ impl AppDataBuilder {
         let check_dns_http_client = self
             .check_dns_http_client
             .map_or_else(AppDataBuilder::default_check_dns_http_client, Ok)?;
+        let debug = self.debug.unwrap_or(false);
+
+        if self.password_hash_pepper.is_none() {
+            tracing::warn!(
+                "IMPORTANT: no password hash pepper found, password storage will be LESS secure. Check \"https://en.wikipedia.org/wiki/Pepper_(cryptography)\" for more information."
+            );
+        }
+
+        if self.encryptor.is_none() {
+            tracing::warn!(
+                "No ENCRYPTION_KEYS configured, features that store encrypted data (such as TOTP) are disabled."
+            );
+        }
+
+        if !debug
+            && self
+                .smtp_config
+                .as_ref()
+                .is_some_and(|x| x.security == SmtpSecurity::None)
+        {
+            tracing::warn!(
+                "You are using no SMTP security for sending emails with APP_DEBUG=0. You have been warned."
+            );
+        }
+
+        let mailer = self.mailer.or_else(|| {
+            let config = self.smtp_config?;
+            match LettreBackend::new(&config) {
+                Ok(backend) => Some(Mailer::new(Arc::new(backend))),
+                Err(e) => {
+                    tracing::warn!("failed to create SMTP backend: {e}");
+                    None
+                }
+            }
+        });
 
         Ok(AppData {
             db: self.db,
@@ -173,8 +231,11 @@ impl AppDataBuilder {
             disable_downloads: self.disable_downloads.unwrap_or(false),
             max_download_mb: self.max_download_mb.unwrap_or(250),
             port: self.port.unwrap_or(3000),
-            debug: self.debug.unwrap_or(false),
+            debug,
+            password_hash_pepper: self.password_hash_pepper,
+            encryptor: self.encryptor.map(Arc::new),
             trusted_proxies: self.trusted_proxies.unwrap_or_default(),
+            rate_limiters: self.rate_limiters.unwrap_or_default(),
             mods_cache: self.mods_cache.unwrap_or_else(|| {
                 Cache::builder()
                     .max_capacity(256)
@@ -184,6 +245,8 @@ impl AppDataBuilder {
             }),
             http_client,
             check_dns_http_client,
+            mailer,
+            email_blocklist: self.email_blocklist,
             s3_sender: OnceLock::new(),
         })
     }
@@ -226,6 +289,11 @@ impl AppDataBuilder {
 
     pub fn trusted_proxies(mut self, trusted_proxies: Vec<IpNetwork>) -> Self {
         self.trusted_proxies = Some(trusted_proxies);
+        self
+    }
+
+    pub fn rate_limiters(mut self, rate_limiters: RateLimiters) -> Self {
+        self.rate_limiters = Some(rate_limiters);
         self
     }
 
@@ -276,6 +344,32 @@ impl AppDataBuilder {
         self.check_dns_http_client = Some(check_dns_http_client);
         self
     }
+
+    pub fn password_hash_pepper(mut self, password_hash_pepper: String) -> Self {
+        self.password_hash_pepper = Some(password_hash_pepper);
+        self
+    }
+
+    pub fn encryptor(mut self, encryptor: Encryptor) -> Self {
+        self.encryptor = Some(encryptor);
+        self
+    }
+
+    /// Used to build the default SMTP mailer. Ignored if a mailer is set with `mailer()`.
+    pub fn smtp_config(mut self, smtp_config: SmtpConfig) -> Self {
+        self.smtp_config = Some(smtp_config);
+        self
+    }
+
+    pub fn mailer(mut self, mailer: Mailer) -> Self {
+        self.mailer = Some(mailer);
+        self
+    }
+
+    pub fn email_blocklist(mut self, email_blocklist: Blocklist) -> Self {
+        self.email_blocklist = Some(email_blocklist);
+        self
+    }
 }
 
 fn env_bool(name: &str) -> anyhow::Result<Option<bool>> {
@@ -288,6 +382,24 @@ fn env_bool(name: &str) -> anyhow::Result<Option<bool>> {
         "0" | "false" | "no" | "n" | "off" | "" => Ok(Some(false)),
         _ => anyhow::bail!("Invalid boolean value for {name}: {value:?}"),
     }
+}
+
+fn env_encryptor() -> anyhow::Result<Option<Encryptor>> {
+    let keys = dotenvy::var("ENCRYPTION_KEYS").unwrap_or_default();
+    let keys = crypto::parse_keys(&keys).context("Invalid ENCRYPTION_KEYS")?;
+    if keys.is_empty() {
+        return Ok(None);
+    }
+
+    let current_version = dotenvy::var("ENCRYPTION_KEY_CURRENT")
+        .context("ENCRYPTION_KEY_CURRENT must be set when ENCRYPTION_KEYS is")?
+        .trim()
+        .parse::<u8>()
+        .context("Invalid ENCRYPTION_KEY_CURRENT, expected 0-255")?;
+
+    Encryptor::new(keys, current_version)
+        .context("Invalid encryption key configuration")
+        .map(Some)
 }
 
 fn env_ip_networks(name: &str) -> anyhow::Result<Option<Vec<IpNetwork>>> {
@@ -340,6 +452,12 @@ pub async fn build_config() -> anyhow::Result<AppData> {
         })
         .transpose()?;
 
+    let smtp_config = SmtpConfig::from_env()?;
+    let email_blocklist = smtp_config.as_ref().map(|_| {
+        let path = dotenvy::var("EMAIL_BLOCKLIST_PATH").unwrap_or("./blocklist.conf".into());
+        Blocklist::load(PathBuf::from(path))
+    });
+
     AppData::builder(pool)
         .maybe(port, AppDataBuilder::port)
         .maybe(env_bool("APP_DEBUG")?, AppDataBuilder::debug)
@@ -365,6 +483,13 @@ pub async fn build_config() -> anyhow::Result<AppData> {
             AppDataBuilder::disable_downloads,
         )
         .maybe(max_download_mb, AppDataBuilder::max_download_mb)
+        .maybe(
+            dotenvy::var("PASSWORD_HASH_PEPPER").ok().filter(|s| !s.is_empty()),
+            AppDataBuilder::password_hash_pepper,
+        )
+        .maybe(env_encryptor()?, AppDataBuilder::encryptor)
+        .maybe(smtp_config, AppDataBuilder::smtp_config)
+        .maybe(email_blocklist, AppDataBuilder::email_blocklist)
         .cdn_storage(cdn_storage)
         .build()
 }
@@ -410,8 +535,20 @@ impl AppData {
         self.debug
     }
 
+    pub fn password_hash_pepper(&self) -> Option<&String> {
+        self.password_hash_pepper.as_ref()
+    }
+
+    pub fn encryptor(&self) -> Option<&Encryptor> {
+        self.encryptor.as_deref()
+    }
+
     pub fn trusted_proxies(&self) -> &[IpNetwork] {
         &self.trusted_proxies
+    }
+
+    pub fn rate_limiters(&self) -> &RateLimiters {
+        &self.rate_limiters
     }
 
     pub fn static_storage(&self) -> &PublicDisk {
@@ -436,6 +573,14 @@ impl AppData {
 
     pub fn http_client(&self) -> &reqwest::Client {
         &self.http_client
+    }
+
+    pub fn mailer(&self) -> Option<&Mailer> {
+        self.mailer.as_ref()
+    }
+
+    pub fn email_blocklist(&self) -> Option<&Blocklist> {
+        self.email_blocklist.as_ref()
     }
 
     /// Client that validates passed host, denies all private resolved IP addresses.

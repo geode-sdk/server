@@ -1,0 +1,1 @@
+DROP INDEX developers_username_lower_idx;

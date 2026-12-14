@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO developer_login_info\n        (developer_id, email, email_verified_at, password)\n        VALUES ($1, $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "726bb2c468d4b3f7a2ffd44cca982c6cd5b08e666868edc4a6b35fe797d44ba2"
+}
