@@ -237,7 +237,7 @@ pub async fn cleanup_publish_tokens(conn: &mut PgConnection) -> Result<(), Datab
 }
 
 pub async fn cleanup_oidc_jtis(conn: &mut PgConnection) -> Result<(), DatabaseError> {
-    sqlx::query!("DELETE FROM oidc_used_jtis WHERE expires_at <= NOW()")
+    sqlx::query!("DELETE FROM oidc_used_jtis WHERE expires_at <= NOW() - INTERVAL '30 seconds'")
         .execute(conn)
         .await
         .inspect_err(|e| tracing::error!("{:?}", e))?;
