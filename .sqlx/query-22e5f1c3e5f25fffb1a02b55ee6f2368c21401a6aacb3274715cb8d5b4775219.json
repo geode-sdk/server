@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT\n            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id,\n            tp.repository_name, tp.workflow_path as allowed_workflow_path, tp.environment,\n            tp.allowed_events, tp.allowed_ref_patterns, tp.created_by,\n            tp.created_at, tp.last_used_at, pt.repository, pt.workflow_path, tp.provider as \"provider: _\",\n            pt.git_ref, pt.commit_sha, pt.run_id, pt.run_url, developers.display_name as created_by_display_name\n        FROM publish_tokens pt\n        JOIN trusted_publishers tp ON tp.id = pt.publisher_id\n        JOIN developers ON tp.created_by = developers.id\n        WHERE pt.token_hash = $1 AND pt.expires_at > NOW()",
+  "query": "SELECT\n            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id,\n            tp.repository_name, tp.workflow_path as allowed_workflow_path, tp.environment,\n            ARRAY(\n                SELECT e.event FROM trusted_publisher_events e\n                WHERE e.publisher_id = tp.id ORDER BY e.event\n            ) AS \"allowed_events!\",\n            NULLIF(ARRAY(\n                SELECT r.pattern FROM trusted_publisher_ref_patterns r\n                WHERE r.publisher_id = tp.id ORDER BY r.pattern\n            ), '{}'::text[]) AS \"allowed_ref_patterns?\",\n            tp.created_by,\n            tp.created_at, tp.last_used_at, pt.repository, pt.workflow_path, tp.provider as \"provider: _\",\n            pt.git_ref, pt.commit_sha, pt.run_id, pt.run_url, developers.display_name as created_by_display_name\n        FROM publish_tokens pt\n        JOIN trusted_publishers tp ON tp.id = pt.publisher_id\n        JOIN developers ON tp.created_by = developers.id\n        WHERE pt.token_hash = $1 AND pt.expires_at > NOW()",
   "describe": {
     "columns": [
       {
@@ -82,25 +82,15 @@
       },
       {
         "ordinal": 7,
-        "name": "allowed_events",
+        "name": "allowed_events!",
         "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "trusted_publishers",
-            "name": "allowed_events"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 8,
-        "name": "allowed_ref_patterns",
+        "name": "allowed_ref_patterns?",
         "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "trusted_publishers",
-            "name": "allowed_ref_patterns"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 9,
@@ -247,8 +237,8 @@
       false,
       false,
       true,
-      false,
-      true,
+      null,
+      null,
       false,
       false,
       true,
@@ -262,5 +252,5 @@
       false
     ]
   },
-  "hash": "803999dd6bbbae7c0dfadf20f660a41e8a0b8127a0e7c2d6bc5e9d0f53bf7cb3"
+  "hash": "22e5f1c3e5f25fffb1a02b55ee6f2368c21401a6aacb3274715cb8d5b4775219"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO trusted_publishers\n            (mod_id, repository_id, repository_owner_id, repository_name,\n            workflow_path, provider, environment, allowed_events, allowed_ref_patterns, created_by)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n        RETURNING\n            id, mod_id, repository_id, repository_owner_id, repository_name,\n            workflow_path, provider as \"provider: _\", environment, allowed_events, \n            allowed_ref_patterns, created_by, created_at, last_used_at,\n            (SELECT display_name FROM developers WHERE id = created_by) AS \"created_by_display_name!\"",
+  "query": "SELECT\n            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id, tp.repository_name,\n            tp.workflow_path, tp.provider as \"provider: _\", tp.environment,\n            tp.created_by, tp.created_at, developers.display_name as created_by_display_name, tp.last_used_at,\n            ARRAY(\n                SELECT e.event FROM trusted_publisher_events e\n                WHERE e.publisher_id = tp.id ORDER BY e.event\n            ) AS \"allowed_events!\",\n            NULLIF(ARRAY(\n                SELECT r.pattern FROM trusted_publisher_ref_patterns r\n                WHERE r.publisher_id = tp.id ORDER BY r.pattern\n            ), '{}'::text[]) AS \"allowed_ref_patterns?\"\n        FROM trusted_publishers tp\n        INNER JOIN developers ON tp.created_by = developers.id\n        WHERE tp.mod_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -103,28 +103,6 @@
       },
       {
         "ordinal": 8,
-        "name": "allowed_events",
-        "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "trusted_publishers",
-            "name": "allowed_events"
-          }
-        }
-      },
-      {
-        "ordinal": 9,
-        "name": "allowed_ref_patterns",
-        "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "trusted_publishers",
-            "name": "allowed_ref_patterns"
-          }
-        }
-      },
-      {
-        "ordinal": 10,
         "name": "created_by",
         "type_info": "Int4",
         "origin": {
@@ -135,7 +113,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 9,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -146,7 +124,18 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 10,
+        "name": "created_by_display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "developers",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
         "name": "last_used_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -157,34 +146,21 @@
         }
       },
       {
+        "ordinal": 12,
+        "name": "allowed_events!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
         "ordinal": 13,
-        "name": "created_by_display_name!",
-        "type_info": "Text",
+        "name": "allowed_ref_patterns?",
+        "type_info": "TextArray",
         "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Int8",
-        "Int8",
-        "Text",
-        "Text",
-        {
-          "Custom": {
-            "name": "provider_type",
-            "kind": {
-              "Enum": [
-                "github",
-                "codeberg"
-              ]
-            }
-          }
-        },
-        "Text",
-        "TextArray",
-        "TextArray",
-        "Int4"
+        "Text"
       ]
     },
     "nullable": [
@@ -197,12 +173,12 @@
       false,
       true,
       false,
-      true,
       false,
       false,
       true,
+      null,
       null
     ]
   },
-  "hash": "8e69e9dec2e2bac5c7934539c883b235d420fc480d715788ca279e2df6a02f61"
+  "hash": "58aaa26ddcc58f848aaad2ff13bcdba2bfccf065ea11aab015edb509a0085374"
 }

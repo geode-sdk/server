@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT\n            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id, tp.repository_name,\n            tp.workflow_path, tp.provider as \"provider: _\", tp.environment, tp.allowed_events, tp.allowed_ref_patterns,\n            tp.created_by, tp.created_at, developers.display_name as created_by_display_name, tp.last_used_at\n        FROM trusted_publishers tp\n        INNER JOIN developers ON tp.created_by = developers.id\n        WHERE tp.mod_id = $1\n        ",
+  "query": "WITH tp AS (\n            INSERT INTO trusted_publishers\n                (mod_id, repository_id, repository_owner_id, repository_name,\n                workflow_path, provider, environment, created_by)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $10)\n            RETURNING *\n        ), ev AS (\n            INSERT INTO trusted_publisher_events (publisher_id, event)\n            SELECT tp.id, e FROM tp, unnest($8::text[]) AS e\n        ), rp AS (\n            INSERT INTO trusted_publisher_ref_patterns (publisher_id, pattern)\n            SELECT tp.id, p FROM tp, unnest($9::text[]) AS p\n        )\n        SELECT\n            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id, tp.repository_name,\n            tp.workflow_path, tp.provider as \"provider: _\", tp.environment,\n            $8::text[] AS \"allowed_events!\",\n            $9::text[] AS \"allowed_ref_patterns?\",\n            tp.created_by, tp.created_at, tp.last_used_at,\n            (SELECT display_name FROM developers WHERE id = tp.created_by) AS \"created_by_display_name!\"\n        FROM tp",
   "describe": {
     "columns": [
       {
@@ -103,25 +103,15 @@
       },
       {
         "ordinal": 8,
-        "name": "allowed_events",
+        "name": "allowed_events!",
         "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "trusted_publishers",
-            "name": "allowed_events"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 9,
-        "name": "allowed_ref_patterns",
+        "name": "allowed_ref_patterns?",
         "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "trusted_publishers",
-            "name": "allowed_ref_patterns"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 10,
@@ -147,17 +137,6 @@
       },
       {
         "ordinal": 12,
-        "name": "created_by_display_name",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "developers",
-            "name": "display_name"
-          }
-        }
-      },
-      {
-        "ordinal": 13,
         "name": "last_used_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -166,11 +145,36 @@
             "name": "last_used_at"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "created_by_display_name!",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Int4"
       ]
     },
     "nullable": [
@@ -182,13 +186,13 @@
       false,
       false,
       true,
+      null,
+      null,
+      false,
       false,
       true,
-      false,
-      false,
-      false,
-      true
+      null
     ]
   },
-  "hash": "d64df99e1bb5c7308bf0dad4dcc5cac0dc96b4fbf7a9229c23e726be0ff0876d"
+  "hash": "43ed7ff4a610d7815532bcc65bcaefacf1be2238615519920a5404c3500841a8"
 }
