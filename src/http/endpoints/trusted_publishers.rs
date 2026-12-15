@@ -4,9 +4,7 @@ use utoipa::{IntoParams, ToSchema};
 use validator::Validate;
 
 use crate::{
-    config::AppData,
-    database::repository::{developers, trusted_publishers},
-    http::{error::ApiError, extractors::auth::Auth, response::ApiResponse},
+    auth::oidc::providers::ForgeKind, config::AppData, database::repository::{developers, trusted_publishers}, http::{error::ApiError, extractors::auth::Auth, response::ApiResponse},
 };
 
 fn default_events() -> Vec<String> {
@@ -20,7 +18,8 @@ fn default_events() -> Vec<String> {
 
 #[derive(Deserialize, ToSchema, Validate)]
 pub struct CreateTrustedPublisherPayload {
-    #[validate(length(min = 1, max = 140))] // gh account/org names can be 39 chars, repos can be 100
+    pub provider: ForgeKind,
+    #[validate(length(min = 1, max = 141))] // forgejo account/org names can be 40 chars (39 on gh), repos can be 100
     pub repository: String,
     #[validate(length(min = 1, max = 1024))]
     pub workflow_path: String,
@@ -126,9 +125,20 @@ pub async fn add_trusted_publisher(
         return Err(ApiError::Authorization);
     }
 
+    let provider = &data
+        .oidc_verifier()
+        .registry()
+        .lookup_kind(payload.provider)
+        .ok_or(ApiError::BadRequest("Invalid provider".to_owned()))?
+        .0;
+
+    if !provider.supports_environments() && payload.environment.is_some() {
+        return Err(ApiError::BadRequest("This provider does not support environments".to_owned()));
+    }
+
     let invalid_events = data
         .oidc_verifier()
-        .invalid_events(&payload.allowed_events);
+        .invalid_events(&payload.allowed_events, payload.provider)?;
 
     if !invalid_events.is_empty() {
         return Err(ApiError::BadRequest(format!("Invalid allowed events: {}", invalid_events.join(", "))));
@@ -136,21 +146,21 @@ pub async fn add_trusted_publisher(
 
     let workflow_path = data
         .oidc_verifier()
-        .resolve_workflow_path(&payload.workflow_path)
+        .resolve_workflow_path(&payload.workflow_path, payload.provider)
         .ok_or(ApiError::BadRequest("Invalid workflow path".to_owned()))?;
 
-    let (repo_id, owner_id, repo_name) = data
+    let resolved_repo = data
         .oidc_verifier()
-        .resolve_repository(&payload.repository)
+        .resolve_repository(&payload.repository, payload.provider)
         .await?;
 
     let publisher = trusted_publishers::create(
         &path,
         &payload,
         workflow_path,
-        repo_name,
-        repo_id.0,
-        owner_id.0,
+        resolved_repo.full_name,
+        resolved_repo.repository.0,
+        resolved_repo.owner.0,
         dev.id,
         &mut pool,
     )

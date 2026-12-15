@@ -6,10 +6,10 @@ use crate::{
     database::repository::trusted_publishers,
     http::{error::ApiError, response::ApiResponse},
 };
-use actix_web::{Responder, post, web};
+use actix_web::{Responder, get, post, web};
 use chrono::Utc;
 use rand::distr::SampleString;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sqlx::Acquire;
 use utoipa::ToSchema;
 
@@ -19,11 +19,21 @@ struct ExchangeParams {
     mod_id: String,
 }
 
-pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg.service(exchange_oidc_token);
+#[derive(Serialize, ToSchema)]
+struct OidcProvider {
+    id: String,
+    name: String,
+    workflow_dir: String,
+    events: Vec<String>,
+    supports_environments: bool,
 }
 
-/// Exchange GitHub OIDC token for a short-lived Geode publishing token
+pub fn router_config(cfg: &mut web::ServiceConfig) {
+    cfg.service(exchange_oidc_token)
+        .service(get_oidc_providers);
+}
+
+/// Exchange an OIDC token for a short-lived Geode publishing token
 #[utoipa::path(
     tag = "auth",
     request_body = ExchangeParams,
@@ -33,7 +43,7 @@ pub fn router_config(cfg: &mut web::ServiceConfig) {
         (status = 401, description = "Invalid OIDC token, no matching trusted publisher, or token already used")
     )
 )]
-#[post("/login/github/oidc")]
+#[post("/oidc/exchange")]
 #[tracing::instrument(skip_all)]
 pub async fn exchange_oidc_token(
     json: web::Json<ExchangeParams>,
@@ -62,7 +72,7 @@ pub async fn exchange_oidc_token(
 
     let mut tx = pool.begin().await?;
 
-    let replayed = trusted_publishers::mark_jti(claims.jti, claims.expires_at, &mut tx).await?;
+    let replayed = trusted_publishers::mark_jti(claims.jti, claims.issuer, claims.expires_at, &mut tx).await?;
     if replayed {
         return Err(ApiError::Authentication(AuthenticationError::OidcError(
             crate::auth::oidc::OidcError::Replayed,
@@ -83,5 +93,37 @@ pub async fn exchange_oidc_token(
     Ok(web::Json(ApiResponse {
         error: "".to_string(),
         payload: format!("geode_pub_{token}"),
+    }))
+}
+
+/// Get all available OIDC providers
+#[utoipa::path(
+    tag = "auth",
+    responses(
+        (status = 200, description = "Available OIDC providers", body = inline(Vec<OidcProvider>)),
+    )
+)]
+#[get("/oidc/providers")]
+#[tracing::instrument(skip_all)]
+pub async fn get_oidc_providers(data: web::Data<AppData>) -> Result<impl Responder, ApiError> {
+    let registry = data
+        .oidc_verifier()
+        .registry();
+    
+    Ok(web::Json(ApiResponse {
+        error: "".to_string(),
+        payload: registry.providers()
+            .iter()
+            .map(|p| OidcProvider {
+                id: p.name().to_owned(),
+                name: p.display_name().to_owned(),
+                workflow_dir: p.workflow_dir().to_owned(),
+                events: p.valid_events()
+                    .iter()
+                    .map(|&s| s.to_string())
+                    .collect(),
+                supports_environments: p.supports_environments(),
+            })
+            .collect::<Vec<OidcProvider>>()
     }))
 }

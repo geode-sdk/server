@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO trusted_publishers\n            (mod_id, repository_id, repository_owner_id, repository_name,\n            workflow_path, environment, allowed_events, allowed_ref_patterns, created_by)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n        RETURNING\n            id, mod_id, repository_id, repository_owner_id, repository_name,\n            workflow_path, environment, allowed_events, allowed_ref_patterns,\n            created_by, created_at, last_used_at,\n            (SELECT display_name FROM developers WHERE id = created_by) AS \"created_by_display_name!\"",
+  "query": "SELECT\n            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id,\n            tp.repository_name, tp.workflow_path as allowed_workflow_path, tp.environment,\n            tp.allowed_events, tp.allowed_ref_patterns, tp.created_by,\n            tp.created_at, tp.last_used_at, pt.repository, pt.workflow_path, tp.provider as \"provider: _\",\n            pt.git_ref, pt.commit_sha, pt.run_id, pt.run_url, developers.display_name as created_by_display_name\n        FROM publish_tokens pt\n        JOIN trusted_publishers tp ON tp.id = pt.publisher_id\n        JOIN developers ON tp.created_by = developers.id\n        WHERE pt.token_hash = $1 AND pt.expires_at > NOW()",
   "describe": {
     "columns": [
       {
@@ -60,7 +60,7 @@
       },
       {
         "ordinal": 5,
-        "name": "workflow_path",
+        "name": "allowed_workflow_path",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -137,22 +137,106 @@
       },
       {
         "ordinal": 12,
-        "name": "created_by_display_name!",
+        "name": "repository",
         "type_info": "Text",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "repository"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "workflow_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "workflow_path"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "provider: _",
+        "type_info": {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "git_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "git_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "commit_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "commit_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "run_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "run_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "run_url"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "created_by_display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "developers",
+            "name": "display_name"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Int8",
-        "Int8",
-        "Text",
-        "Text",
-        "Text",
-        "TextArray",
-        "TextArray",
-        "Int4"
+        "Text"
       ]
     },
     "nullable": [
@@ -168,8 +252,15 @@
       false,
       false,
       true,
-      null
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
     ]
   },
-  "hash": "1ba7d2fdc903ecf3d86c6ec4bcb4e015092ccc47c1e2189cc5ad9accfcd0ad71"
+  "hash": "803999dd6bbbae7c0dfadf20f660a41e8a0b8127a0e7c2d6bc5e9d0f53bf7cb3"
 }

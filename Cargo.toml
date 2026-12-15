@@ -64,6 +64,7 @@ rust-s3 = { git = "https://github.com/w4nderlust/rust-s3", rev = "2936eb7", defa
 ipnetwork = "0.21"
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }
 rand = "0.10.5"
+async-trait = "0.1.92"
 
 [profile.release]
 opt-level = 's'

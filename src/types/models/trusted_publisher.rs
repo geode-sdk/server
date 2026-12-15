@@ -1,4 +1,4 @@
-use crate::types::serde::chrono_dt_secs;
+use crate::{auth::oidc::providers::ForgeKind, types::serde::chrono_dt_secs};
 use serde::Serialize;
 use sqlx::types::chrono::{DateTime, Utc};
 use utoipa::ToSchema;
@@ -11,6 +11,7 @@ pub struct TrustedPublisher {
     pub repository_owner_id: i64,
     pub repository_name: String,
     pub workflow_path: String,
+    pub provider: ForgeKind,
     pub environment: Option<String>,
     pub allowed_events: Vec<String>,
     pub allowed_ref_patterns: Option<Vec<String>>,
@@ -36,7 +37,9 @@ pub struct PublishToken {
 pub struct ModVersionProvenance {
     pub repository: String,
     pub workflow_path: String,
+    pub provider: ForgeKind,
     pub git_ref: String,
     pub commit_sha: String,
     pub run_id: String,
+    pub run_url: String,
 }

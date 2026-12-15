@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO publish_tokens\n            (token_hash, publisher_id, repository, workflow_path,\n            git_ref, commit_sha, run_id, expires_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n        RETURNING token_hash, publisher_id, repository, workflow_path,\n        git_ref, commit_sha, run_id, expires_at",
+  "query": "INSERT INTO publish_tokens\n            (token_hash, publisher_id, repository, workflow_path,\n            provider, git_ref, commit_sha, run_id, run_url, expires_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n        RETURNING token_hash, publisher_id, repository, workflow_path,\n        provider as \"provider: ForgeKind\", git_ref, commit_sha, run_id, run_url, expires_at",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,27 @@
       },
       {
         "ordinal": 4,
+        "name": "provider: ForgeKind",
+        "type_info": {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "git_ref",
         "type_info": "Text",
         "origin": {
@@ -59,7 +80,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "commit_sha",
         "type_info": "Text",
         "origin": {
@@ -70,7 +91,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "run_id",
         "type_info": "Text",
         "origin": {
@@ -81,7 +102,18 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
+        "name": "run_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "run_url"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "expires_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -98,6 +130,18 @@
         "Int4",
         "Text",
         "Text",
+        {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
+        "Text",
         "Text",
         "Text",
         "Text",
@@ -112,8 +156,10 @@
       false,
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "adc69103fc81ae21b149e92af8ee89b422b8bf3bfa9267b3504db0f353893d79"
+  "hash": "1960c36bbe0d81ceef2758d8794eb5d10759d9cf244059d7c1cb07e6f7cb8a82"
 }

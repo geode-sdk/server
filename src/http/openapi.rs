@@ -58,6 +58,7 @@ use crate::{http, http::endpoints, types};
     endpoints::auth::github::github_web_callback,
     endpoints::auth::github::poll_github_login,
     endpoints::auth::oidc::exchange_oidc_token,
+    endpoints::auth::oidc::get_oidc_providers,
 ))]
 struct V1Api;
 

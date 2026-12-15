@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO mod_version_provenance\n                (mod_version_id, publisher_id, repository,\n                workflow_path, git_ref, commit_sha, run_id)\n            VALUES ($1, $2, $3, $4, $5, $6, $7)\n            RETURNING repository, workflow_path, git_ref, commit_sha, run_id",
+  "query": "INSERT INTO mod_version_provenance\n                (mod_version_id, publisher_id, repository, workflow_path,\n                provider, git_ref, commit_sha, run_id, run_url)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n            RETURNING repository, workflow_path, provider as \"provider: _\",\n                git_ref, commit_sha, run_id, run_url",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,27 @@
       },
       {
         "ordinal": 2,
+        "name": "provider: _",
+        "type_info": {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "git_ref",
         "type_info": "Text",
         "origin": {
@@ -37,7 +58,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "commit_sha",
         "type_info": "Text",
         "origin": {
@@ -48,13 +69,24 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "run_id",
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "mod_version_provenance",
             "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "run_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "run_url"
           }
         }
       }
@@ -64,6 +96,18 @@
         "Int4",
         "Int4",
         "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
         "Text",
         "Text",
         "Text",
@@ -75,8 +119,10 @@
       false,
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "640edd5ef8b2333a3394ff0d98f026a17f655acbd65cdb7f64cd8d748205ea6a"
+  "hash": "4688170d5c33444339fc3eb487814b8437f86f89053c37f9fdd4174d932ecb33"
 }

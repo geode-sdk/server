@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT\n            repository, workflow_path,\n            git_ref, commit_sha, run_id\n        FROM mod_version_provenance\n        WHERE mod_version_id = $1",
+  "query": "SELECT\n            repository, workflow_path, provider as \"provider: _\",\n            git_ref, commit_sha, run_id, run_url\n        FROM mod_version_provenance\n        WHERE mod_version_id = $1",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,27 @@
       },
       {
         "ordinal": 2,
+        "name": "provider: _",
+        "type_info": {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "git_ref",
         "type_info": "Text",
         "origin": {
@@ -37,7 +58,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "commit_sha",
         "type_info": "Text",
         "origin": {
@@ -48,13 +69,24 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "run_id",
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "mod_version_provenance",
             "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "run_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mod_version_provenance",
+            "name": "run_url"
           }
         }
       }
@@ -69,8 +101,10 @@
       false,
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "49effec024d70f40499eeeb6e693795fec2184be6b5b61716d6eb21ca55aabac"
+  "hash": "b22d7d957615a02b0eb628be8248e3ce9aff6aa1f1bcf8601f20f84237a32615"
 }

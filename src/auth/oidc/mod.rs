@@ -1,4 +1,8 @@
+use crate::http::error::ApiError;
+
 pub mod claims;
+pub mod providers;
+pub mod registry;
 pub mod verify;
 
 #[derive(thiserror::Error, Debug)]
@@ -13,6 +17,8 @@ pub enum OidcError {
     UnknownKeyId(String),
     #[error("Failed to fetch JWKS: {0}")]
     JwksFetch(#[from] reqwest::Error),
+    #[error("Failed to fetch repository")]
+    RepoFetch,
     #[error("{0}")]
     InternalError(String),
     #[error("Invalid JWKS: {0}")]
@@ -55,6 +61,16 @@ impl From<jsonwebtoken::errors::Error> for OidcError {
             K::Json(err) => Self::InvalidPayload(err.to_string()),
             K::InvalidRsaKey(_) | K::InvalidKeyFormat => Self::InvalidJwks(e.to_string()),
             _ => Self::MalformedToken,
+        }
+    }
+}
+
+impl From<OidcError> for ApiError {
+    fn from(e: OidcError) -> Self {
+        match e {
+            OidcError::JwksFetch(e) => Self::Reqwest(e),
+            OidcError::Database(e) => Self::Database(e),
+            _ => Self::Authentication(super::AuthenticationError::OidcError(e)),
         }
     }
 }

@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
 use crate::{
-    database::DatabaseError, http::endpoints::trusted_publishers::CreateTrustedPublisherPayload, types::models::trusted_publisher::{ModVersionProvenance, PublishToken, TrustedPublisher},
+    auth::oidc::providers::ForgeKind, database::DatabaseError, http::endpoints::trusted_publishers::CreateTrustedPublisherPayload, types::models::trusted_publisher::{ModVersionProvenance, PublishToken, TrustedPublisher},
 };
 
 pub async fn get_for_mod(
@@ -13,10 +13,10 @@ pub async fn get_for_mod(
         TrustedPublisher,
         "SELECT
             tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id, tp.repository_name,
-            tp.workflow_path, tp.environment, tp.allowed_events, tp.allowed_ref_patterns,
+            tp.workflow_path, tp.provider as \"provider: _\", tp.environment, tp.allowed_events, tp.allowed_ref_patterns,
             tp.created_by, tp.created_at, developers.display_name as created_by_display_name, tp.last_used_at
         FROM trusted_publishers tp
-        JOIN developers ON tp.created_by = developers.id
+        INNER JOIN developers ON tp.created_by = developers.id
         WHERE tp.mod_id = $1
         ",
         id
@@ -41,18 +41,19 @@ pub async fn create(
         TrustedPublisher,
         "INSERT INTO trusted_publishers
             (mod_id, repository_id, repository_owner_id, repository_name,
-            workflow_path, environment, allowed_events, allowed_ref_patterns, created_by)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            workflow_path, provider, environment, allowed_events, allowed_ref_patterns, created_by)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         RETURNING
             id, mod_id, repository_id, repository_owner_id, repository_name,
-            workflow_path, environment, allowed_events, allowed_ref_patterns,
-            created_by, created_at, last_used_at,
+            workflow_path, provider as \"provider: _\", environment, allowed_events, 
+            allowed_ref_patterns, created_by, created_at, last_used_at,
             (SELECT display_name FROM developers WHERE id = created_by) AS \"created_by_display_name!\"",
         mod_id,
         repository_id,
         repository_owner_id,
         repository_name,
         workflow_path,
+        payload.provider as ForgeKind,
         payload.environment,
         &payload.allowed_events,
         payload.allowed_ref_patterns.as_deref(),
@@ -93,15 +94,17 @@ pub async fn used(id: i32, conn: &mut PgConnection) -> Result<(), DatabaseError>
 
 pub async fn mark_jti(
     jti: String,
+    issuer: String,
     exp: DateTime<Utc>,
     conn: &mut PgConnection,
 ) -> Result<bool, DatabaseError> {
     let result = sqlx::query!(
         "INSERT INTO oidc_used_jtis
-            (jti, expires_at)
-        VALUES ($1, $2)
+            (jti, issuer, expires_at)
+        VALUES ($1, $2, $3)
         ON CONFLICT DO NOTHING",
         jti,
+        issuer,
         exp,
     )
     .execute(conn)
@@ -121,17 +124,19 @@ pub async fn create_publish_token(
     let row = sqlx::query!(
         "INSERT INTO publish_tokens
             (token_hash, publisher_id, repository, workflow_path,
-            git_ref, commit_sha, run_id, expires_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            provider, git_ref, commit_sha, run_id, run_url, expires_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         RETURNING token_hash, publisher_id, repository, workflow_path,
-        git_ref, commit_sha, run_id, expires_at",
+        provider as \"provider: ForgeKind\", git_ref, commit_sha, run_id, run_url, expires_at",
         hash,
         pid,
         provenance.repository,
         provenance.workflow_path,
+        provenance.provider as ForgeKind,
         provenance.git_ref,
         provenance.commit_sha,
         provenance.run_id,
+        provenance.run_url,
         exp,
     )
     .fetch_one(conn)
@@ -144,9 +149,11 @@ pub async fn create_publish_token(
         provenance: ModVersionProvenance {
             repository: row.repository,
             workflow_path: row.workflow_path,
+            provider: row.provider,
             git_ref: row.git_ref,
             commit_sha: row.commit_sha,
             run_id: row.run_id,
+            run_url: row.run_url,
         },
         expires_at: row.expires_at,
     })
@@ -169,9 +176,11 @@ struct PublisherFromTokenHashRow {
     pub last_used_at: Option<DateTime<Utc>>,
     pub repository: String,
     pub workflow_path: String,
+    pub provider: ForgeKind,
     pub git_ref: String,
     pub commit_sha: String,
     pub run_id: String,
+    pub run_url: String,
 }
 
 pub async fn get_publisher_from_token_hash(
@@ -184,8 +193,8 @@ pub async fn get_publisher_from_token_hash(
             tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id,
             tp.repository_name, tp.workflow_path as allowed_workflow_path, tp.environment,
             tp.allowed_events, tp.allowed_ref_patterns, tp.created_by,
-            tp.created_at, tp.last_used_at, pt.repository, pt.workflow_path,
-            pt.git_ref, pt.commit_sha, pt.run_id, developers.display_name as created_by_display_name
+            tp.created_at, tp.last_used_at, pt.repository, pt.workflow_path, tp.provider as \"provider: _\",
+            pt.git_ref, pt.commit_sha, pt.run_id, pt.run_url, developers.display_name as created_by_display_name
         FROM publish_tokens pt
         JOIN trusted_publishers tp ON tp.id = pt.publisher_id
         JOIN developers ON tp.created_by = developers.id
@@ -204,6 +213,7 @@ pub async fn get_publisher_from_token_hash(
             repository_owner_id: result.repository_owner_id,
             repository_name: result.repository_name,
             workflow_path: result.allowed_workflow_path,
+            provider: result.provider,
             environment: result.environment,
             allowed_events: result.allowed_events,
             allowed_ref_patterns: result.allowed_ref_patterns,
@@ -216,9 +226,11 @@ pub async fn get_publisher_from_token_hash(
         let provenance = ModVersionProvenance {
             repository: result.repository,
             workflow_path: result.workflow_path,
+            provider: result.provider,
             git_ref: result.git_ref,
             commit_sha: result.commit_sha,
             run_id: result.run_id,
+            run_url: result.run_url,
         };
 
         return Ok(Some((publisher, provenance)))
