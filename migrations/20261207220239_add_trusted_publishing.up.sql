@@ -11,12 +11,22 @@ CREATE TABLE trusted_publishers (
     workflow_path TEXT NOT NULL,
     provider provider_type NOT NULL DEFAULT 'github',
     environment TEXT,
-    allowed_events TEXT[] NOT NULL DEFAULT '{push,release,workflow_dispatch}',
-    allowed_ref_patterns TEXT[],
     created_by INTEGER NOT NULL REFERENCES developers(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_used_at TIMESTAMPTZ,
     UNIQUE NULLS NOT DISTINCT (mod_id, provider, repository_id, workflow_path, environment)
+);
+
+CREATE TABLE trusted_publisher_events (
+    publisher_id INTEGER NOT NULL REFERENCES trusted_publishers(id) ON DELETE CASCADE,
+    event TEXT NOT NULL,
+    PRIMARY KEY (publisher_id, event)
+);
+
+CREATE TABLE trusted_publisher_ref_patterns (
+    publisher_id INTEGER NOT NULL REFERENCES trusted_publishers(id) ON DELETE CASCADE,
+    pattern TEXT NOT NULL,
+    PRIMARY KEY (publisher_id, pattern)
 );
 
 

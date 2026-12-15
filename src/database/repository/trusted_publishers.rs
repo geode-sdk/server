@@ -13,8 +13,16 @@ pub async fn get_for_mod(
         TrustedPublisher,
         "SELECT
             tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id, tp.repository_name,
-            tp.workflow_path, tp.provider as \"provider: _\", tp.environment, tp.allowed_events, tp.allowed_ref_patterns,
-            tp.created_by, tp.created_at, developers.display_name as created_by_display_name, tp.last_used_at
+            tp.workflow_path, tp.provider as \"provider: _\", tp.environment,
+            tp.created_by, tp.created_at, developers.display_name as created_by_display_name, tp.last_used_at,
+            ARRAY(
+                SELECT e.event FROM trusted_publisher_events e
+                WHERE e.publisher_id = tp.id ORDER BY e.event
+            ) AS \"allowed_events!\",
+            NULLIF(ARRAY(
+                SELECT r.pattern FROM trusted_publisher_ref_patterns r
+                WHERE r.publisher_id = tp.id ORDER BY r.pattern
+            ), '{}'::text[]) AS \"allowed_ref_patterns?\"
         FROM trusted_publishers tp
         INNER JOIN developers ON tp.created_by = developers.id
         WHERE tp.mod_id = $1
@@ -39,15 +47,27 @@ pub async fn create(
 ) -> Result<TrustedPublisher, DatabaseError> {
     sqlx::query_as!(
         TrustedPublisher,
-        "INSERT INTO trusted_publishers
-            (mod_id, repository_id, repository_owner_id, repository_name,
-            workflow_path, provider, environment, allowed_events, allowed_ref_patterns, created_by)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-        RETURNING
-            id, mod_id, repository_id, repository_owner_id, repository_name,
-            workflow_path, provider as \"provider: _\", environment, allowed_events, 
-            allowed_ref_patterns, created_by, created_at, last_used_at,
-            (SELECT display_name FROM developers WHERE id = created_by) AS \"created_by_display_name!\"",
+        "WITH tp AS (
+            INSERT INTO trusted_publishers
+                (mod_id, repository_id, repository_owner_id, repository_name,
+                workflow_path, provider, environment, created_by)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $10)
+            RETURNING *
+        ), ev AS (
+            INSERT INTO trusted_publisher_events (publisher_id, event)
+            SELECT tp.id, e FROM tp, unnest($8::text[]) AS e
+        ), rp AS (
+            INSERT INTO trusted_publisher_ref_patterns (publisher_id, pattern)
+            SELECT tp.id, p FROM tp, unnest($9::text[]) AS p
+        )
+        SELECT
+            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id, tp.repository_name,
+            tp.workflow_path, tp.provider as \"provider: _\", tp.environment,
+            $8::text[] AS \"allowed_events!\",
+            $9::text[] AS \"allowed_ref_patterns?\",
+            tp.created_by, tp.created_at, tp.last_used_at,
+            (SELECT display_name FROM developers WHERE id = tp.created_by) AS \"created_by_display_name!\"
+        FROM tp",
         mod_id,
         repository_id,
         repository_owner_id,
@@ -192,7 +212,15 @@ pub async fn get_publisher_from_token_hash(
         "SELECT
             tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id,
             tp.repository_name, tp.workflow_path as allowed_workflow_path, tp.environment,
-            tp.allowed_events, tp.allowed_ref_patterns, tp.created_by,
+            ARRAY(
+                SELECT e.event FROM trusted_publisher_events e
+                WHERE e.publisher_id = tp.id ORDER BY e.event
+            ) AS \"allowed_events!\",
+            NULLIF(ARRAY(
+                SELECT r.pattern FROM trusted_publisher_ref_patterns r
+                WHERE r.publisher_id = tp.id ORDER BY r.pattern
+            ), '{}'::text[]) AS \"allowed_ref_patterns?\",
+            tp.created_by,
             tp.created_at, tp.last_used_at, pt.repository, pt.workflow_path, tp.provider as \"provider: _\",
             pt.git_ref, pt.commit_sha, pt.run_id, pt.run_url, developers.display_name as created_by_display_name
         FROM publish_tokens pt
