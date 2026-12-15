@@ -1,4 +1,5 @@
 pub mod github;
+pub mod oidc;
 
 #[derive(thiserror::Error, Debug)]
 pub enum AuthenticationError {
@@ -18,4 +19,6 @@ pub enum AuthenticationError {
     SqlxError(#[from] sqlx::Error),
     #[error("Too many login attempts from this IP address")]
     TooManyAttempts,
+    #[error("{0}")]
+    OidcError(#[from] oidc::OidcError),
 }

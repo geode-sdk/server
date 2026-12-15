@@ -43,6 +43,9 @@ use crate::{http, http::endpoints, types};
     endpoints::developers::ban_developer,
     endpoints::developers::unban_developer,
     endpoints::developers::get_developer_ban,
+    endpoints::trusted_publishers::get_trusted_publishers,
+    endpoints::trusted_publishers::add_trusted_publisher,
+    endpoints::trusted_publishers::delete_trusted_publisher,
     endpoints::tags::index,
     endpoints::tags::detailed_index,
     endpoints::stats::get_stats,
@@ -54,6 +57,8 @@ use crate::{http, http::endpoints, types};
     endpoints::auth::github::start_github_web_login,
     endpoints::auth::github::github_web_callback,
     endpoints::auth::github::poll_github_login,
+    endpoints::auth::oidc::exchange_oidc_token,
+    endpoints::auth::oidc::get_oidc_providers,
 ))]
 struct V1Api;
 
@@ -97,6 +102,7 @@ struct V1Api;
             types::models::mod_entity::IndexSortType,
             types::models::mod_entity::SimpleDevMod,
             types::models::mod_entity::SimpleDevModVersion,
+            types::models::trusted_publisher::TrustedPublisher,
         )
     ),
     tags(
@@ -109,6 +115,7 @@ struct V1Api;
         (name = "stats", description = "Statistics endpoints"),
         (name = "loader", description = "Geode loader version endpoints"),
         (name = "auth", description = "Authentication endpoints"),
+        (name = "trusted_publishers", description = "Trusted publishing (GitHub Actions OIDC) configuration endpoints"),
         (name = "health", description = "Health check endpoint"),
     ),
     info(
