@@ -1,9 +1,8 @@
-use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use reqwest::Client;
 use serde::Deserialize;
 
-use crate::{auth::oidc::{OidcError, claims::{OidcClaims, OwnerId, RepositoryId, WorkflowRef, parse_id}, providers::{ForgeKind, ForgeProvider, ForgeResolveError, ResolvedRepository}}, types::models::trusted_publisher::ModVersionProvenance};
+use crate::{auth::oidc::{OidcError, claims::{OidcClaims, OwnerId, RepositoryId, WorkflowRef, parse_id}, providers::{ForgeKind, ForgeProvider, ForgeResolveError, ResolveBoxFuture, ResolvedRepository}}, types::models::trusted_publisher::ModVersionProvenance};
 
 #[derive(Deserialize)]
 struct GithubOwnerData {
@@ -56,7 +55,6 @@ impl GithubOidcProvider {
     }
 }
 
-#[async_trait]
 impl ForgeProvider for GithubOidcProvider {
     fn kind(&self) -> ForgeKind {
         ForgeKind::GitHub
@@ -86,51 +84,53 @@ impl ForgeProvider for GithubOidcProvider {
         "https://token.actions.githubusercontent.com/.well-known/jwks"
     }
     
-    async fn resolve_repository(&self, repository: &str) -> Result<ResolvedRepository, ForgeResolveError> {
-        let mut parts = repository.split('/');
-        let owner = parts.next().unwrap_or("");
-        let repo = parts.next().unwrap_or("");
+    fn resolve_repository<'a>(&'a self, repository: &'a str) -> ResolveBoxFuture<'a> {
+        Box::pin(async move {
+            let mut parts = repository.split('/');
+            let owner = parts.next().unwrap_or("");
+            let repo = parts.next().unwrap_or("");
 
-        if owner.is_empty() || repo.is_empty() || parts.next().is_some() {
-            return Err(ForgeResolveError::InvalidFormat(
-                repository.to_owned(),
-            ));
-        }
-
-        let mut req = self
-            .http_client
-            .get(format!("https://api.github.com/repos/{owner}/{repo}"))
-            .header("Accept", "application/json")
-            .header("User-Agent", "geode_index");
-
-        if let (Some(client_id), Some(client_secret)) = (&self.client_id, &self.client_secret) {
-            req = req.basic_auth(client_id, Some(client_secret));
-        }
-
-        let res = req.send().await?;
-
-        match res.status() {
-            s if s.is_success() => {}
-            reqwest::StatusCode::NOT_FOUND => {
-                return Err(ForgeResolveError::NotFound(
+            if owner.is_empty() || repo.is_empty() || parts.next().is_some() {
+                return Err(ForgeResolveError::InvalidFormat(
                     repository.to_owned(),
                 ));
             }
-            s => {
-                return Err(ForgeResolveError::InternalError(format!(
-                    "Failed to fetch repository from GitHub: {s}"
-                )));
-            }
-        };
-        
-        let github_repository = res.json::<GithubRepositoryData>().await.map_err(|_| {
-            ForgeResolveError::InternalError("Invalid repository format".into())
-        })?;
 
-        Ok(ResolvedRepository {
-            repository: RepositoryId(github_repository.id),
-            owner: OwnerId(github_repository.owner.id),
-            full_name: github_repository.full_name,
+            let mut req = self
+                .http_client
+                .get(format!("https://api.github.com/repos/{owner}/{repo}"))
+                .header("Accept", "application/json")
+                .header("User-Agent", "geode_index");
+
+            if let (Some(client_id), Some(client_secret)) = (&self.client_id, &self.client_secret) {
+                req = req.basic_auth(client_id, Some(client_secret));
+            }
+
+            let res = req.send().await?;
+
+            match res.status() {
+                s if s.is_success() => {}
+                reqwest::StatusCode::NOT_FOUND => {
+                    return Err(ForgeResolveError::NotFound(
+                        repository.to_owned(),
+                    ));
+                }
+                s => {
+                    return Err(ForgeResolveError::InternalError(format!(
+                        "Failed to fetch repository from GitHub: {s}"
+                    )));
+                }
+            };
+            
+            let github_repository = res.json::<GithubRepositoryData>().await.map_err(|_| {
+                ForgeResolveError::InternalError("Invalid repository format".into())
+            })?;
+
+            Ok(ResolvedRepository {
+                repository: RepositoryId(github_repository.id),
+                owner: OwnerId(github_repository.owner.id),
+                full_name: github_repository.full_name,
+            })
         })
     }
     

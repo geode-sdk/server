@@ -1,4 +1,4 @@
-use async_trait::async_trait;
+use std::pin::Pin;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use crate::{auth::oidc::{OidcError, claims::{OidcClaims, OwnerId, RepositoryId}}, http::error::ApiError};
@@ -46,7 +46,8 @@ impl From<ForgeResolveError> for ApiError {
     }
 }
 
-#[async_trait]
+pub type ResolveBoxFuture<'a> = Pin<Box<dyn Future<Output = Result<ResolvedRepository, ForgeResolveError>> + Send + 'a>>;
+
 pub trait ForgeProvider: Send + Sync {
     fn kind(&self) -> ForgeKind;
     fn name(&self) -> &str;
@@ -57,7 +58,7 @@ pub trait ForgeProvider: Send + Sync {
     fn issuer(&self) -> &str;
     fn jwks_url(&self) -> &str;
     
-    async fn resolve_repository(&self, repo: &str) -> Result<ResolvedRepository, ForgeResolveError>;
+    fn resolve_repository<'a>(&'a self, repo: &'a str) -> ResolveBoxFuture<'a>;
     fn valid_events(&self) -> &[&str];
 
     fn parse_claims(&self, raw: serde_json::Value) -> Result<OidcClaims, OidcError>;

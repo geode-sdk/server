@@ -1,9 +1,8 @@
-use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use reqwest::Client;
 use serde::Deserialize;
 
-use crate::{auth::oidc::{OidcError, claims::{OidcClaims, OwnerId, RepositoryId, WorkflowRef, parse_id}, providers::{ForgeKind, ForgeProvider, ForgeResolveError, ResolvedRepository}}, types::models::trusted_publisher::ModVersionProvenance};
+use crate::{auth::oidc::{OidcError, claims::{OidcClaims, OwnerId, RepositoryId, WorkflowRef, parse_id}, providers::{ForgeKind, ForgeProvider, ForgeResolveError, ResolveBoxFuture, ResolvedRepository}}, types::models::trusted_publisher::ModVersionProvenance};
 
 #[derive(Deserialize)]
 struct ForgejoOwnerData {
@@ -51,7 +50,6 @@ impl CodebergOidcProvider {
     }
 }
 
-#[async_trait]
 impl ForgeProvider for CodebergOidcProvider {
     fn kind(&self) -> ForgeKind {
         ForgeKind::Codeberg
@@ -81,51 +79,53 @@ impl ForgeProvider for CodebergOidcProvider {
         "https://codeberg.org/api/actions/.well-known/keys"
     }
 
-    async fn resolve_repository(&self, repository: &str) -> Result<ResolvedRepository, ForgeResolveError> {
-        let mut parts = repository.split('/');
-        let owner = parts.next().unwrap_or("");
-        let repo = parts.next().unwrap_or("");
+    fn resolve_repository<'a>(&'a self, repository: &'a str) -> ResolveBoxFuture<'a> {
+        Box::pin(async move {
+            let mut parts = repository.split('/');
+            let owner = parts.next().unwrap_or("");
+            let repo = parts.next().unwrap_or("");
 
-        if owner.is_empty() || repo.is_empty() || parts.next().is_some() {
-            return Err(ForgeResolveError::InvalidFormat(
-                repository.to_owned(),
-            ));
-        }
-
-        let mut req = self
-            .http_client
-            .get(format!("https://codeberg.org/api/v1/repos/{owner}/{repo}"))
-            .header("Accept", "application/json")
-            .header("User-Agent", "geode_index");
-
-        if let Some(token) = &self.token {
-            req = req.bearer_auth(token);
-        }
-
-        let res = req.send().await?;
-
-        match res.status() {
-            s if s.is_success() => {}
-            reqwest::StatusCode::NOT_FOUND => {
-                return Err(ForgeResolveError::NotFound(
+            if owner.is_empty() || repo.is_empty() || parts.next().is_some() {
+                return Err(ForgeResolveError::InvalidFormat(
                     repository.to_owned(),
                 ));
             }
-            s => {
-                return Err(ForgeResolveError::InternalError(format!(
-                    "Failed to fetch repository from Codeberg: {s}"
-                )));
-            }
-        };
-        
-        let forgejo_repository = res.json::<ForgejoRepositoryData>().await.map_err(|_| {
-            ForgeResolveError::InternalError("Invalid repository format".into())
-        })?;
 
-        Ok(ResolvedRepository {
-            repository: RepositoryId(forgejo_repository.id),
-            owner: OwnerId(forgejo_repository.owner.id),
-            full_name: forgejo_repository.full_name,
+            let mut req = self
+                .http_client
+                .get(format!("https://codeberg.org/api/v1/repos/{owner}/{repo}"))
+                .header("Accept", "application/json")
+                .header("User-Agent", "geode_index");
+
+            if let Some(token) = &self.token {
+                req = req.bearer_auth(token);
+            }
+
+            let res = req.send().await?;
+
+            match res.status() {
+                s if s.is_success() => {}
+                reqwest::StatusCode::NOT_FOUND => {
+                    return Err(ForgeResolveError::NotFound(
+                        repository.to_owned(),
+                    ));
+                }
+                s => {
+                    return Err(ForgeResolveError::InternalError(format!(
+                        "Failed to fetch repository from Codeberg: {s}"
+                    )));
+                }
+            };
+            
+            let forgejo_repository = res.json::<ForgejoRepositoryData>().await.map_err(|_| {
+                ForgeResolveError::InternalError("Invalid repository format".into())
+            })?;
+
+            Ok(ResolvedRepository {
+                repository: RepositoryId(forgejo_repository.id),
+                owner: OwnerId(forgejo_repository.owner.id),
+                full_name: forgejo_repository.full_name,
+            })
         })
     }
 

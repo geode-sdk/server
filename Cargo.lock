@@ -1603,7 +1603,6 @@ dependencies = [
  "actix-web",
  "ammonia",
  "anyhow",
- "async-trait",
  "bytes",
  "chrono",
  "clap",
