@@ -13,11 +13,14 @@ use uuid::Uuid;
 
 use crate::{
     config::AppData,
-    http::endpoints::{
-        auth, deprecations, developers, health, loader, mod_status_badge, mod_version_submissions,
-        mod_versions, mods, stats, tags,
+    http::{
+        endpoints::{
+            auth, deprecations, developers, health, loader, mod_status_badge,
+            mod_version_submissions, mod_versions, mods, stats, tags, trusted_publishers,
+        },
+        error::query_error_handler,
+        openapi::ApiDoc,
     },
-    http::{error::query_error_handler, openapi::ApiDoc},
 };
 
 pub mod endpoints;
@@ -43,7 +46,8 @@ fn router_config(cfg: &mut web::ServiceConfig) {
             .configure(developers::router_config)
             .configure(tags::router_config)
             .configure(stats::router_config)
-            .configure(loader::router_config),
+            .configure(loader::router_config)
+            .configure(trusted_publishers::router_config),
     )
     .configure(health::router_config);
 }

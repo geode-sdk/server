@@ -1,0 +1,198 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH tp AS (\n            INSERT INTO trusted_publishers\n                (mod_id, repository_id, repository_owner_id, repository_name,\n                workflow_path, provider, environment, created_by)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $10)\n            RETURNING *\n        ), ev AS (\n            INSERT INTO trusted_publisher_events (publisher_id, event)\n            SELECT tp.id, e FROM tp, unnest($8::text[]) AS e\n        ), rp AS (\n            INSERT INTO trusted_publisher_ref_patterns (publisher_id, pattern)\n            SELECT tp.id, p FROM tp, unnest($9::text[]) AS p\n        )\n        SELECT\n            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id, tp.repository_name,\n            tp.workflow_path, tp.provider as \"provider: _\", tp.environment,\n            $8::text[] AS \"allowed_events!\",\n            $9::text[] AS \"allowed_ref_patterns?\",\n            tp.created_by, tp.created_at, tp.last_used_at,\n            (SELECT display_name FROM developers WHERE id = tp.created_by) AS \"created_by_display_name!\"\n        FROM tp",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mod_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "mod_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "repository_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "repository_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "repository_owner_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "repository_owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "repository_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "repository_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "workflow_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "workflow_path"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "provider: _",
+        "type_info": {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "environment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "environment"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "allowed_events!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "allowed_ref_patterns?",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "created_by",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "last_used_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "last_used_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "created_by_display_name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "43ed7ff4a610d7815532bcc65bcaefacf1be2238615519920a5404c3500841a8"
+}

@@ -1,0 +1,256 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            tp.id, tp.mod_id, tp.repository_id, tp.repository_owner_id,\n            tp.repository_name, tp.workflow_path as allowed_workflow_path, tp.environment,\n            ARRAY(\n                SELECT e.event FROM trusted_publisher_events e\n                WHERE e.publisher_id = tp.id ORDER BY e.event\n            ) AS \"allowed_events!\",\n            NULLIF(ARRAY(\n                SELECT r.pattern FROM trusted_publisher_ref_patterns r\n                WHERE r.publisher_id = tp.id ORDER BY r.pattern\n            ), '{}'::text[]) AS \"allowed_ref_patterns?\",\n            tp.created_by,\n            tp.created_at, tp.last_used_at, pt.repository, pt.workflow_path, tp.provider as \"provider: _\",\n            pt.git_ref, pt.commit_sha, pt.run_id, pt.run_url, developers.display_name as created_by_display_name\n        FROM publish_tokens pt\n        JOIN trusted_publishers tp ON tp.id = pt.publisher_id\n        JOIN developers ON tp.created_by = developers.id\n        WHERE pt.token_hash = $1 AND pt.expires_at > NOW()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mod_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "mod_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "repository_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "repository_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "repository_owner_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "repository_owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "repository_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "repository_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "allowed_workflow_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "workflow_path"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "environment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "environment"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "allowed_events!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "allowed_ref_patterns?",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "created_by",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "last_used_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "last_used_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "repository",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "repository"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "workflow_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "workflow_path"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "provider: _",
+        "type_info": {
+          "Custom": {
+            "name": "provider_type",
+            "kind": {
+              "Enum": [
+                "github",
+                "codeberg"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "trusted_publishers",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "git_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "git_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "commit_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "commit_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "run_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "run_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_tokens",
+            "name": "run_url"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "created_by_display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "developers",
+            "name": "display_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "22e5f1c3e5f25fffb1a02b55ee6f2368c21401a6aacb3274715cb8d5b4775219"
+}

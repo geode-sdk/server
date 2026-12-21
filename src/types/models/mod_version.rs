@@ -7,7 +7,7 @@ use super::{
     mod_version_status::ModVersionStatusEnum,
     tag::Tag,
 };
-use crate::database::DatabaseError;
+use crate::{database::{DatabaseError, repository::mod_version_provenance}, types::models::trusted_publisher::ModVersionProvenance};
 use crate::database::repository::developers;
 use crate::types::{
     api::{PaginatedData, create_download_link},
@@ -60,6 +60,8 @@ pub struct ModVersion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     /// Admin/developer only - Direct download to mod
     pub direct_download_link: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<ModVersionProvenance>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -129,6 +131,7 @@ impl ModVersionGetOne {
             direct_download_link: None,
             created_at: self.created_at,
             updated_at: self.updated_at,
+            provenance: None,
         }
     }
 }
@@ -275,11 +278,14 @@ impl ModVersion {
             Incompatibility::get_for_mod_versions(&version_ids, None, None, None, pool).await?;
 
         let gd_versions = ModGDVersion::get_for_mod_versions(&version_ids, pool).await?;
+        let mut provenance = mod_version_provenance::get_for_versions(&version_ids, pool).await?;
+
         let ret: Vec<ModVersion> = records
             .into_iter()
             .map(|x| {
                 let mut version = x.into_mod_version();
                 version.gd = gd_versions.get(&version.id).cloned().unwrap_or_default();
+                version.provenance = provenance.remove(&version.id);
                 version.dependencies = Some(
                     deps.get(&version.id)
                         .cloned()
@@ -512,6 +518,7 @@ impl ModVersion {
         );
         version.developers = Some(developers::get_all_for_mod(&version.mod_id, pool).await?);
         version.tags = Some(Tag::get_tags_for_mod(&version.mod_id, pool).await?);
+        version.provenance = mod_version_provenance::get(version.id, pool).await?;
 
         Ok(Some(version))
     }
@@ -570,6 +577,7 @@ impl ModVersion {
                 Some(incompat.into_iter().map(|x| x.to_response()).collect());
             version.developers = Some(developers::get_all_for_mod(&version.mod_id, pool).await?);
             version.tags = Some(Tag::get_tags_for_mod(&version.mod_id, pool).await?);
+            version.provenance = mod_version_provenance::get(version.id, pool).await?;
         }
 
         Ok(Some(version))
