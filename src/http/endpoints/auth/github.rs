@@ -122,7 +122,7 @@ pub async fn github_web_callback(
 
     let mut tx = pool.begin().await?;
 
-    let developer = developers::fetch_or_insert_github(user.id, &user.username, &mut tx).await?;
+    let developer = developers::upsert_github(user.id, &user.username, &mut tx).await?;
 
     let token = auth_tokens::generate_token(developer.id, true, &mut tx).await?;
     let refresh = refresh_tokens::generate_token(developer.id, &mut tx).await?;
@@ -209,7 +209,7 @@ pub async fn poll_github_login(
 
     let mut tx = pool.begin().await?;
 
-    let developer = developers::fetch_or_insert_github(user.id, &user.username, &mut tx).await?;
+    let developer = developers::upsert_github(user.id, &user.username, &mut tx).await?;
 
     let expiry = json.expiry.is_some_and(|e| e);
 
