@@ -1,4 +1,5 @@
 pub mod github;
+pub mod password;
 pub mod oidc;
 
 #[derive(thiserror::Error, Debug)]
@@ -17,6 +18,8 @@ pub enum AuthenticationError {
     Database(#[from] crate::database::DatabaseError),
     #[error("Unknown database error")]
     SqlxError(#[from] sqlx::Error),
+    #[error("Invalid credentials")]
+    InvalidCredentials,
     #[error("Too many login attempts from this IP address")]
     TooManyAttempts,
     #[error("{0}")]

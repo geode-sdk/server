@@ -22,6 +22,7 @@ use crate::{
 
 #[derive(Deserialize, IntoParams)]
 struct GetOneQuery {
+    #[param(inline)]
     platform: Option<VerPlatform>,
     gd: Option<String>,
     #[serde(default)]
@@ -34,8 +35,7 @@ struct GetOnePath {
 }
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(get_one)
+    cfg.service(get_one)
         .service(create_version)
         .service(get_many);
 }
@@ -153,6 +153,7 @@ pub async fn create_version(
 #[derive(Deserialize, IntoParams)]
 struct GetManyQuery {
     pub gd: Option<GDVersionEnum>,
+    #[param(inline)]
     pub platform: Option<VerPlatform>,
     pub per_page: Option<i64>,
     pub page: Option<i64>,

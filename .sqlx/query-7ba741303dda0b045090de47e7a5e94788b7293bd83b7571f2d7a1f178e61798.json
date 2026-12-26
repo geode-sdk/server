@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE totp_recovery_codes\n        SET used_at = NOW()\n        WHERE developer_id = $1\n        AND code_hash = $2\n        AND used_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ba741303dda0b045090de47e7a5e94788b7293bd83b7571f2d7a1f178e61798"
+}

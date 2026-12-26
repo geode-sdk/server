@@ -50,6 +50,7 @@ pub struct IndexQueryParams {
     #[serde(default)]
     pub platforms: Option<String>,
     #[serde(default)]
+    #[param(inline)]
     pub sort: IndexSortType,
     pub geode: Option<String>,
     pub developer: Option<String>,
@@ -223,7 +224,7 @@ impl Mod {
         let requires_patching = query.jitless.filter(|&j| j).map(|_| false);
 
         let developer = match &query.developer {
-            Some(d) => match developers::get_one_by_username(d, pool).await? {
+            Some(d) => match developers::search_one_by_name(d, pool).await? {
                 Some(d) => Some(d),
                 None => {
                     return Ok(PaginatedData {

@@ -1,7 +1,7 @@
 use crate::database::DatabaseError;
 use crate::types::models::github_login_attempt::StoredLoginAttempt;
+use ipnetwork::IpNetwork;
 use sqlx::PgConnection;
-use sqlx::types::ipnetwork::IpNetwork;
 use uuid::Uuid;
 
 #[tracing::instrument(skip_all)]
@@ -102,7 +102,11 @@ pub async fn try_poll(uuid: Uuid, conn: &mut PgConnection) -> Result<bool, Datab
 }
 
 #[tracing::instrument(skip_all)]
-pub async fn slow_down(uuid: Uuid, new_interval: Option<i32>, conn: &mut PgConnection) -> Result<Option<i32>, DatabaseError> {
+pub async fn slow_down(
+    uuid: Uuid,
+    new_interval: Option<i32>,
+    conn: &mut PgConnection,
+) -> Result<Option<i32>, DatabaseError> {
     sqlx::query_scalar!(
         r#"UPDATE github_login_attempts
         SET "interval" = GREATEST("interval", COALESCE($2, "interval" + 5)),

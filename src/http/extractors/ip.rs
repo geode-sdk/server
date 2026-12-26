@@ -7,7 +7,7 @@ use actix_web::{
 };
 use ipnetwork::{IpNetwork, Ipv4Network, Ipv6Network};
 
-use crate::{config::AppData, http::error::ApiError};
+use crate::{config::AppData, http::error::ApiError, rate_limit::IpKey};
 
 const LOOPBACK_V4: IpNetwork =
     IpNetwork::V4(Ipv4Network::new_checked(Ipv4Addr::new(127, 0, 0, 0), 8).unwrap());
@@ -16,6 +16,12 @@ const LOOPBACK_V6: IpNetwork =
 const LOOPBACKS: [IpNetwork; 2] = [LOOPBACK_V4, LOOPBACK_V6];
 
 pub struct ClientIp(pub IpAddr);
+
+impl From<ClientIp> for IpKey {
+    fn from(client_ip: ClientIp) -> Self {
+        IpKey::from(client_ip.0)
+    }
+}
 
 impl FromRequest for ClientIp {
     type Error = ApiError;

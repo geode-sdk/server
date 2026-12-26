@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO totp_recovery_codes (developer_id, code_hash)\n        SELECT $1, code_hash FROM UNNEST($2::text[]) AS t(code_hash)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8a776005024a99144f52690a54eead7e30a93fb51d38a973baf57ed58a415cc8"
+}

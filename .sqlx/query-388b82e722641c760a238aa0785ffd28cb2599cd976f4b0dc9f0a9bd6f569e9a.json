@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO totp_developer\n        (developer_id, secret_encrypted, expires_at)\n        VALUES ($1, $2, $3)\n        ON CONFLICT (developer_id)\n        DO UPDATE\n            SET secret_encrypted = EXCLUDED.secret_encrypted,\n            expires_at = EXCLUDED.expires_at,\n            created_at = NOW(),\n            last_used_step = 0\n        WHERE totp_developer.confirmed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "388b82e722641c760a238aa0785ffd28cb2599cd976f4b0dc9f0a9bd6f569e9a"
+}

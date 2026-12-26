@@ -3,7 +3,7 @@ use actix_web::{
     App, HttpMessage, HttpServer,
     body::MessageBody,
     dev::{Service, ServiceFactory, ServiceRequest, ServiceResponse},
-    web::{self, QueryConfig},
+    web::{self, JsonConfig, QueryConfig},
 };
 use std::sync::Arc;
 use tracing_actix_web::RequestId;
@@ -13,12 +13,13 @@ use uuid::Uuid;
 
 use crate::{
     config::AppData,
+    http::endpoints::{
+        auth, deprecations, developers, email_change_requests, health, loader, mod_status_badge,
+        mod_version_submissions, mod_versions, mods, passwords, stats, tags, totp,
+        trusted_publishers,
+    },
     http::{
-        endpoints::{
-            auth, deprecations, developers, health, loader, mod_status_badge,
-            mod_version_submissions, mod_versions, mods, stats, tags, trusted_publishers,
-        },
-        error::query_error_handler,
+        error::{json_error_handler, query_error_handler},
         openapi::ApiDoc,
     },
 };
@@ -28,7 +29,9 @@ pub mod error;
 pub mod extractors;
 pub mod response;
 
+mod mfa;
 mod openapi;
+mod reauth;
 
 tokio::task_local! {
     pub static REQUEST_ID: Uuid;
@@ -46,6 +49,10 @@ fn router_config(cfg: &mut web::ServiceConfig) {
             .configure(developers::router_config)
             .configure(tags::router_config)
             .configure(stats::router_config)
+            .configure(email_change_requests::router_config)
+            .configure(passwords::router_config)
+            .configure(totp::router_config)
+            .configure(loader::router_config)
             .configure(loader::router_config)
             .configure(trusted_publishers::router_config),
     )
@@ -75,6 +82,7 @@ pub fn create_app(
     let app = App::new()
         .app_data(data.clone())
         .app_data(QueryConfig::default().error_handler(query_error_handler))
+        .app_data(JsonConfig::default().error_handler(json_error_handler))
         .service(SwaggerUi::new("/swagger/{_:.*}").url("/swagger/openapi.json", openapi.clone()))
         .wrap(cors_settings())
         .wrap_fn(|req, srv| {

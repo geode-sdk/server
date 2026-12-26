@@ -37,8 +37,7 @@ struct UpdateDeprecationData {
 const MAX_MODS_PER_DEPRECATION: usize = 20;
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(index)
+    cfg.service(index)
         .service(store)
         .service(update)
         .service(clear_all)

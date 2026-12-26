@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM password_reset_requests\n        WHERE token_hash = $1\n        AND expires_at > NOW()\n        RETURNING developer_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "developer_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "password_reset_requests",
+            "name": "developer_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "da55d5e2b213d5a0a648bbf1e61ecb9fe4552a35edb92ad7d64bb67cbd3d8dcf"
+}

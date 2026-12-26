@@ -1,13 +1,12 @@
 use actix_web::{Responder, get, web};
 
-use crate::http::error::ApiError;
 use crate::config::AppData;
+use crate::http::error::ApiError;
 use crate::http::response::ApiResponse;
 use crate::types::models::stats::Stats;
 
 pub fn router_config(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(get_stats);
+    cfg.service(get_stats);
 }
 
 /// Get global index statistics

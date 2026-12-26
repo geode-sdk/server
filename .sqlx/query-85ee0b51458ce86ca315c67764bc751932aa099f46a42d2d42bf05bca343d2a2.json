@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE developer_login_info\n        SET password = $1\n        WHERE developer_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85ee0b51458ce86ca315c67764bc751932aa099f46a42d2d42bf05bca343d2a2"
+}

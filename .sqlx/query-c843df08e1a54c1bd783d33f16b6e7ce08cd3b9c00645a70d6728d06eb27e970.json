@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM github_link_requests\n        WHERE state_hash = $1\n        AND developer_id = $2\n        AND expires_at > NOW()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c843df08e1a54c1bd783d33f16b6e7ce08cd3b9c00645a70d6728d06eb27e970"
+}

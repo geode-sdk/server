@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT secret_encrypted as \"secret_encrypted: _\", confirmed_at, expires_at FROM totp_developer\n        WHERE developer_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "secret_encrypted: _",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "totp_developer",
+            "name": "secret_encrypted"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "confirmed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "totp_developer",
+            "name": "confirmed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "totp_developer",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "af6f11bc65644bc03b25bb021ff4297745b511958b9878fffafcda660ec516d7"
+}
