@@ -84,6 +84,7 @@ impl actix_web::ResponseError for ApiError {
             }
             ApiError::Authentication(..) => StatusCode::UNAUTHORIZED,
             ApiError::Authorization => StatusCode::FORBIDDEN,
+            ApiError::Banned(_) => StatusCode::FORBIDDEN,
             ApiError::Json(..) => StatusCode::BAD_REQUEST,
             ApiError::TooManyRequests(..) => StatusCode::TOO_MANY_REQUESTS,
             ApiError::RateLimited(..) => StatusCode::TOO_MANY_REQUESTS,
