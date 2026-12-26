@@ -590,6 +590,7 @@ pub async fn update_version(
 
         if !mod_versions::has_newer_accepted(&mod_id, version.id, &mut tx).await? {
             let json = ModJson::from_zip(&bytes, &version.download_link, true)?;
+            json.validate()?;
 
             // Update links with data from mod.json
             if let Some(links) = json.links.clone() {

@@ -576,7 +576,7 @@ impl ModJson {
 
         if let Some(l) = &self.links {
             if let Some(community) = &l.community
-                && let Err(e) = Url::parse(community)
+                && let Err(e) = validate_link(community)
             {
                 return Err(ModZipError::InvalidModJson(format!(
                     "Invalid community URL: {}. Reason: {}",
@@ -584,7 +584,7 @@ impl ModJson {
                 )));
             }
             if let Some(homepage) = &l.homepage
-                && let Err(e) = Url::parse(homepage)
+                && let Err(e) = validate_link(homepage)
             {
                 return Err(ModZipError::InvalidModJson(format!(
                     "Invalid homepage URL: {}. Reason: {}",
@@ -592,13 +592,22 @@ impl ModJson {
                 )));
             }
             if let Some(source) = &l.source
-                && let Err(e) = Url::parse(source)
+                && let Err(e) = validate_link(source)
             {
                 return Err(ModZipError::InvalidModJson(format!(
                     "Invalid source URL: {}. Reason: {}",
                     source, e
                 )));
             }
+        }
+
+        if let Some(repository) = &self.repository
+            && let Err(e) = validate_link(repository)
+        {
+            return Err(ModZipError::InvalidModJson(format!(
+                "Invalid repository URL: {}. Reason: {}",
+                repository, e
+            )));
         }
 
         if !self.windows
@@ -728,4 +737,12 @@ fn validate_vec_string(vec: &Vec<String>) -> Result<(), ValidationError> {
         }
     }
     Ok(())
+}
+
+fn validate_link(link: &str) -> Result<(), String> {
+    match Url::parse(link) {
+        Err(e) => Err(e.to_string()),
+        Ok(url) if !matches!(url.scheme(), "http" | "https") => Err("Invalid URL scheme".to_owned()),
+        _ => Ok(())
+    }
 }
