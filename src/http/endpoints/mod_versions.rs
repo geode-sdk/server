@@ -9,8 +9,7 @@ use validator::Validate;
 
 use crate::config::AppData;
 use crate::database::repository::{
-    dependencies, developers, incompatibilities, mod_downloads, mod_gd_versions, mod_links,
-    mod_tags, mod_version_submissions, mod_versions, mods,
+    dependencies, developers, incompatibilities, mod_downloads, mod_gd_versions, mod_links, mod_tags, mod_version_provenance, mod_version_submissions, mod_versions, mods,
 };
 use crate::events::mod_created::{
     NewModAcceptedEvent, NewModVersionAcceptedEvent, NewModVersionVerification,
@@ -18,6 +17,7 @@ use crate::events::mod_created::{
 };
 use crate::http::error::ApiError;
 use crate::http::extractors::ip::ClientIp;
+use crate::http::extractors::principal::Principal;
 use crate::mod_zip::{self, download_mod};
 use crate::s3_worker::S3WorkerTask;
 use crate::types::models;
@@ -288,8 +288,8 @@ pub async fn download_version(
     responses(
         (status = 201, description = "Version created", body = inline(ApiResponse<ModVersion>)),
         (status = 400, description = "Bad request"),
-        (status = 401, description = "Unauthorized"),
-        (status = 403, description = "Forbidden"),
+        (status = 401, description = "Unauthorized: requires a developer access token or a `geode_pub` publishing token"),
+        (status = 403, description = "Forbidden: no access to the mod, or the publishing token belongs to a different mod"),
         (status = 409, description = "Version already exists")
     ),
     security(
@@ -302,16 +302,11 @@ pub async fn create_version(
     path: web::Path<String>,
     data: web::Data<AppData>,
     payload: web::Json<CreateQueryParams>,
-    auth: Auth,
+    principal: Principal,
 ) -> Result<impl Responder, ApiError> {
     payload.validate()?;
 
-    let dev = auth.developer()?;
     let mut pool = data.db().acquire().await?;
-
-    if let Some(ban) = developers::check_ban(dev.id, &mut pool).await? {
-        return Err(ApiError::Banned(ban.reason));
-    }
 
     let id = path.into_inner();
 
@@ -319,9 +314,7 @@ pub async fn create_version(
         .await?
         .ok_or(ApiError::NotFound(format!("Mod {id} not found")))?;
 
-    if !developers::has_access_to_mod(dev.id, &the_mod.id, &mut pool).await? {
-        return Err(ApiError::Authorization);
-    }
+    principal.authorize_mod(&the_mod.id, &mut pool).await?;
 
     let versions = mod_versions::get_for_mod(
         &the_mod.id,
@@ -344,7 +337,7 @@ pub async fn create_version(
 
     let make_accepted = match accepted_versions {
         0 => false,
-        _ => dev.verified,
+        _ => principal.as_dev().verified,
     };
 
     // remove invalid characters from link - they break the location header on download
@@ -381,7 +374,8 @@ pub async fn create_version(
     let mut tx = pool.begin().await?;
 
     let mut version: ModVersion = if versions.is_empty() {
-        mod_versions::create_from_json(&json, make_accepted, &mut tx).await?
+        mod_versions::create_from_json(&json, make_accepted, &mut tx)
+            .await?
     } else {
         let latest = versions.first().unwrap();
         let latest_version = semver::Version::parse(&latest.version)
@@ -415,7 +409,8 @@ pub async fn create_version(
             mod_gd_versions::clear(latest.id, &mut tx).await?;
             mod_versions::update_pending_version(latest.id, &json, make_accepted, &mut tx).await?
         } else {
-            mod_versions::create_from_json(&json, make_accepted, &mut tx).await?
+            mod_versions::create_from_json(&json, make_accepted, &mut tx)
+                .await?
         }
     };
 
@@ -434,6 +429,7 @@ pub async fn create_version(
             .map(|x| x.into_response())
             .collect(),
     );
+    version.provenance = mod_version_provenance::set(version.id, principal.provenance(), &mut tx).await?;
 
     if make_accepted {
         if let Some(links) = json.links.clone() {
@@ -491,7 +487,7 @@ pub async fn create_version(
             id: the_mod.id.clone(),
             name: version.name.clone(),
             version: version.version.clone(),
-            owner: dev.clone(),
+            owner: principal.as_dev().clone(),
         }
         .to_discord_webhook()
         .send(data.http_client(), data.index_admin_webhook_url());
@@ -595,6 +591,7 @@ pub async fn update_version(
 
         if !mod_versions::has_newer_accepted(&mod_id, version.id, &mut tx).await? {
             let json = ModJson::from_zip(&bytes, &version.download_link, true)?;
+            json.validate()?;
 
             // Update links with data from mod.json
             if let Some(links) = json.links.clone() {

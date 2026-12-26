@@ -80,71 +80,17 @@ pub async fn index_count(
 const MAX_USERNAME_SUFFIX: u32 = 100;
 
 #[tracing::instrument(skip_all, fields(github_id = %github_id, username = %username))]
-pub async fn fetch_or_insert_github(
+pub async fn upsert_github(
     github_id: i64,
     username: &str,
     conn: &mut PgConnection,
 ) -> Result<Developer, DatabaseError> {
-    if let Some(dev) = find_by_github_id(github_id, conn).await? {
-        return Ok(dev);
-    }
-
-    for suffix in 1..=MAX_USERNAME_SUFFIX {
-        let candidate = match suffix {
-            1 => username.to_owned(),
-            n => format!("{username}_{n}"),
-        };
-
-        if let Some(dev) = try_insert_github(github_id, &candidate, conn).await? {
-            return Ok(dev);
-        }
-
-        // check for races on create - very rare!!
-        if let Some(dev) = find_by_github_id(github_id, conn).await? {
-            return Ok(dev);
-        }
-    }
-
-    tracing::error!("no free username found for GitHub user {username}");
-    Err(DatabaseError::Conflict(
-        "Could not find a free username for this account".into(),
-    ))
-}
-
-async fn find_by_github_id(
-    github_id: i64,
-    conn: &mut PgConnection,
-) -> Result<Option<Developer>, DatabaseError> {
-    sqlx::query_as!(
-        Developer,
-        "SELECT
-            id,
-            username,
-            display_name,
-            verified,
-            admin,
-            github_user_id as github_id
-        FROM developers
-        WHERE github_user_id = $1",
-        github_id
-    )
-    .fetch_optional(&mut *conn)
-    .await
-    .inspect_err(|e| tracing::error!("{:?}", e))
-    .map_err(|e| e.into())
-}
-
-/// Returns None if the GitHub id or the username is already taken.
-async fn try_insert_github(
-    github_id: i64,
-    username: &str,
-    conn: &mut PgConnection,
-) -> Result<Option<Developer>, DatabaseError> {
     sqlx::query_as!(
         Developer,
         "INSERT INTO developers(username, display_name, github_user_id)
         VALUES ($1, $1, $2)
-        ON CONFLICT DO NOTHING
+        ON CONFLICT (github_user_id) DO UPDATE
+            SET username = EXCLUDED.username
         RETURNING
             id,
             username,
@@ -155,7 +101,7 @@ async fn try_insert_github(
         username,
         github_id
     )
-    .fetch_optional(&mut *conn)
+    .fetch_one(&mut *conn)
     .await
     .inspect_err(|e| tracing::error!("{:?}", e))
     .map_err(|e| e.into())

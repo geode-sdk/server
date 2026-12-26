@@ -16,6 +16,7 @@ use crate::{
     http::endpoints::{
         auth, deprecations, developers, email_change_requests, health, loader, mod_status_badge,
         mod_version_submissions, mod_versions, mods, passwords, stats, tags, totp,
+        trusted_publishers,
     },
     http::{
         error::{json_error_handler, query_error_handler},
@@ -51,7 +52,9 @@ fn router_config(cfg: &mut web::ServiceConfig) {
             .configure(email_change_requests::router_config)
             .configure(passwords::router_config)
             .configure(totp::router_config)
-            .configure(loader::router_config),
+            .configure(loader::router_config)
+            .configure(loader::router_config)
+            .configure(trusted_publishers::router_config),
     )
     .configure(health::router_config);
 }

@@ -59,6 +59,7 @@ impl ModVersionRow {
             direct_download_link: None,
             created_at: self.created_at,
             updated_at: self.updated_at,
+            provenance: None,
         }
     }
 }
@@ -267,6 +268,7 @@ pub async fn create_from_json(
         updated_at: row.updated_at,
         info: None,
         direct_download_link: None,
+        provenance: None,
     })
 }
 
@@ -375,6 +377,7 @@ pub async fn update_pending_version(
         updated_at: row.updated_at,
         info: None,
         direct_download_link: None,
+        provenance: None,
     })
 }
 

@@ -10,7 +10,15 @@ use moka::future::Cache;
 use tokio::sync::mpsc::{Sender, error::TrySendError};
 
 use crate::{
-    auth::github::GithubClient,
+    auth::{
+        github::GithubClient,
+        oidc::{
+            providers::{
+                ForgeProvider, codeberg::CodebergOidcProvider, github::GithubOidcProvider,
+            },
+            verify::OidcVerifier,
+        },
+    },
     crypto::{self, Encryptor},
     dns::{ValidateDnsResolver, validate_url},
     email::{
@@ -53,6 +61,8 @@ pub struct AppData {
     mailer: Option<Mailer>,
     email_blocklist: Option<Blocklist>,
 
+    oidc_verifier: OidcVerifier,
+
     s3_sender: OnceLock<Sender<QueuedS3Task>>,
 }
 
@@ -69,6 +79,7 @@ pub struct AppDataBuilder {
     port: Option<u16>,
     github_client_id: Option<String>,
     github_client_secret: Option<String>,
+    codeberg_token: Option<String>,
     webhook_url: Option<String>,
     index_admin_webhook_url: Option<String>,
     static_storage: Option<PublicDisk>,
@@ -82,6 +93,7 @@ pub struct AppDataBuilder {
     trusted_proxies: Option<Vec<IpNetwork>>,
     rate_limiters: Option<RateLimiters>,
     http_client: Option<reqwest::Client>,
+    oidc_audience: Option<String>,
     check_dns_http_client: Option<reqwest::Client>,
     password_hash_pepper: Option<String>,
     encryptor: Option<Encryptor>,
@@ -99,6 +111,7 @@ impl AppDataBuilder {
             port: None,
             github_client_id: None,
             github_client_secret: None,
+            codeberg_token: None,
             webhook_url: None,
             index_admin_webhook_url: None,
             static_storage: None,
@@ -112,6 +125,7 @@ impl AppDataBuilder {
             trusted_proxies: None,
             rate_limiters: None,
             http_client: None,
+            oidc_audience: None,
             check_dns_http_client: None,
             password_hash_pepper: None,
             encryptor: None,
@@ -200,6 +214,17 @@ impl AppDataBuilder {
                 }
             }
         });
+        let oidc_providers: Vec<Arc<dyn ForgeProvider>> = vec![
+            Arc::new(GithubOidcProvider::new(
+                http_client.clone(),
+                self.github_client_id.clone(),
+                self.github_client_secret.clone(),
+            )),
+            Arc::new(CodebergOidcProvider::new(
+                http_client.clone(),
+                self.codeberg_token,
+            )),
+        ];
 
         Ok(AppData {
             db: self.db,
@@ -243,6 +268,12 @@ impl AppDataBuilder {
                     .time_to_live(Duration::from_mins(10))
                     .build()
             }),
+            oidc_verifier: OidcVerifier::new(
+                self.oidc_audience
+                    .unwrap_or("https://api.geode-sdk.org".into()),
+                oidc_providers,
+                http_client.clone(),
+            ),
             http_client,
             check_dns_http_client,
             mailer,
@@ -264,6 +295,11 @@ impl AppDataBuilder {
     pub fn github_credentials(mut self, client_id: String, client_secret: String) -> Self {
         self.github_client_id = Some(client_id);
         self.github_client_secret = Some(client_secret);
+        self
+    }
+
+    pub fn codeberg_token(mut self, token: String) -> Self {
+        self.codeberg_token = Some(token);
         self
     }
 
@@ -304,6 +340,11 @@ impl AppDataBuilder {
 
     pub fn max_download_mb(mut self, max_download_mb: u32) -> Self {
         self.max_download_mb = Some(max_download_mb);
+        self
+    }
+
+    pub fn oidc_audience(mut self, oidc_audience: String) -> Self {
+        self.oidc_audience = Some(oidc_audience);
         self
     }
 
@@ -471,6 +512,10 @@ pub async fn build_config() -> anyhow::Result<AppData> {
             builder.github_credentials(id, secret)
         })
         .maybe(
+            dotenvy::var("CODEBERG_TOKEN").ok(),
+            AppDataBuilder::codeberg_token,
+        )
+        .maybe(
             dotenvy::var("DISCORD_WEBHOOK_URL").ok(),
             AppDataBuilder::webhook_url,
         )
@@ -484,12 +529,18 @@ pub async fn build_config() -> anyhow::Result<AppData> {
         )
         .maybe(max_download_mb, AppDataBuilder::max_download_mb)
         .maybe(
-            dotenvy::var("PASSWORD_HASH_PEPPER").ok().filter(|s| !s.is_empty()),
+            dotenvy::var("PASSWORD_HASH_PEPPER")
+                .ok()
+                .filter(|s| !s.is_empty()),
             AppDataBuilder::password_hash_pepper,
         )
         .maybe(env_encryptor()?, AppDataBuilder::encryptor)
         .maybe(smtp_config, AppDataBuilder::smtp_config)
         .maybe(email_blocklist, AppDataBuilder::email_blocklist)
+        .maybe(
+            dotenvy::var("OIDC_AUDIENCE").ok(),
+            AppDataBuilder::oidc_audience,
+        )
         .cdn_storage(cdn_storage)
         .build()
 }
@@ -581,6 +632,10 @@ impl AppData {
 
     pub fn email_blocklist(&self) -> Option<&Blocklist> {
         self.email_blocklist.as_ref()
+    }
+
+    pub fn oidc_verifier(&self) -> &OidcVerifier {
+        &self.oidc_verifier
     }
 
     /// Client that validates passed host, denies all private resolved IP addresses.

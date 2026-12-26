@@ -50,6 +50,9 @@ use crate::http::endpoints;
     endpoints::auth::github::start_github_link,
     endpoints::auth::github::github_link_callback,
     endpoints::auth::github::unlink_github,
+    endpoints::trusted_publishers::get_trusted_publishers,
+    endpoints::trusted_publishers::add_trusted_publisher,
+    endpoints::trusted_publishers::delete_trusted_publisher,
     endpoints::tags::index,
     endpoints::tags::detailed_index,
     endpoints::stats::get_stats,
@@ -72,6 +75,8 @@ use crate::http::endpoints;
     endpoints::auth::github::start_github_web_login,
     endpoints::auth::github::github_web_callback,
     endpoints::auth::github::poll_github_login,
+    endpoints::auth::oidc::exchange_oidc_token,
+    endpoints::auth::oidc::get_oidc_providers,
 ))]
 struct V1Api;
 
@@ -90,6 +95,7 @@ struct V1Api;
         (name = "loader", description = "Geode loader version endpoints"),
         (name = "auth", description = "Authentication endpoints"),
         (name = "totp", description = "Two-factor authentication (TOTP) endpoints"),
+        (name = "trusted_publishers", description = "Trusted publishing (GitHub Actions OIDC) configuration endpoints"),
         (name = "health", description = "Health check endpoint"),
     ),
     info(

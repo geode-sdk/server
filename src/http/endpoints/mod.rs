@@ -12,3 +12,4 @@ pub mod passwords;
 pub mod stats;
 pub mod tags;
 pub mod totp;
+pub mod trusted_publishers;

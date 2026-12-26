@@ -692,6 +692,7 @@ impl Mod {
                 updated_at: x.mod_version_updated_at,
                 direct_download_link: Some(x.download_link.clone()),
                 info: x.info.clone(),
+                provenance: None,
             })
             .collect();
         let ids: Vec<i32> = versions.iter().map(|x| x.id).collect();

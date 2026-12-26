@@ -223,59 +223,65 @@ impl ModJson {
         json.download_url = parse_download_url(download_url);
 
         for i in 0..archive.len() {
-            if let Ok(mut file) = archive.by_index(i) {
-                if file.name().ends_with(".dll") {
-                    json.windows = true;
-                } else if file.name().ends_with(".ios.dylib") {
-                    json.ios = true;
-                } else if file.name().ends_with(".dylib") {
-                    let (arm, intel) = check_mac_binary(&mut file)?;
-                    json.mac_arm = arm;
-                    json.mac_intel = intel;
-                } else if file.name().ends_with(".android32.so") {
-                    json.android32 = true;
-                } else if file.name().ends_with(".android64.so") {
-                    json.android64 = true;
-                } else if file.name().eq("about.md") {
-                    if file.size() > MAX_MARKDOWN_FILE_SIZE {
-                        return Err(ModZipError::InvalidModJson(format!(
-                            "about.md is too large (max {} MB)",
-                            MAX_MARKDOWN_FILE_SIZE / 1_000_000
-                        )));
-                    }
+            let Ok(mut file) = archive.by_index(i).inspect_err(|e| {
+                tracing::error!("couldn't iterate on zip file at index {i}: {:?}", e)
+            }) else {
+                continue;
+            };
 
-                    json.about = Some(
-                        parse_zip_entry_to_str(&mut file, MAX_MARKDOWN_FILE_SIZE)
-                            .inspect_err(|e| {
-                                tracing::error!("Failed to parse about.md for mod: {e}")
-                            })
-                            .map_err(|e| {
-                                ModZipError::InvalidModJson(format!("Failed to read about.md: {e}"))
-                            })?,
-                    );
-                } else if file.name().eq("changelog.md") {
-                    if file.size() > MAX_MARKDOWN_FILE_SIZE {
-                        return Err(ModZipError::InvalidModJson(format!(
-                            "changelog.md is too large (max {} MB)",
-                            MAX_MARKDOWN_FILE_SIZE / 1_000_000
-                        )));
-                    }
+            let Ok(name) = file.name().inspect_err(|e| {
+                tracing::error!("couldn't get zip entry filename at index {i}: {:?}", e)
+            }) else {
+                continue;
+            };
 
-                    json.changelog = Some(
-                        parse_zip_entry_to_str(&mut file, MAX_MARKDOWN_FILE_SIZE)
-                            .inspect_err(|e| tracing::error!("Failed to parse changelog.md: {e}"))
-                            .map_err(|e| {
-                                ModZipError::InvalidModJson(format!(
-                                    "Failed to read changelog.md: {e}"
-                                ))
-                            })?,
-                    );
-                } else if file.name() == "logo.png" {
-                    if store_image {
-                        json.logo = mod_zip::extract_mod_logo(&mut file)?;
-                    } else {
-                        mod_zip::validate_mod_logo(&mut file)?;
-                    }
+            if name.ends_with(".dll") {
+                json.windows = true;
+            } else if name.ends_with(".ios.dylib") {
+                json.ios = true;
+            } else if name.ends_with(".dylib") {
+                let (arm, intel) = check_mac_binary(&mut file)?;
+                json.mac_arm = arm;
+                json.mac_intel = intel;
+            } else if name.ends_with(".android32.so") {
+                json.android32 = true;
+            } else if name.ends_with(".android64.so") {
+                json.android64 = true;
+            } else if name.eq("about.md") {
+                if file.size() > MAX_MARKDOWN_FILE_SIZE {
+                    return Err(ModZipError::InvalidModJson(format!(
+                        "about.md is too large (max {} MB)",
+                        MAX_MARKDOWN_FILE_SIZE / 1_000_000
+                    )));
+                }
+
+                json.about = Some(
+                    parse_zip_entry_to_str(&mut file, MAX_MARKDOWN_FILE_SIZE)
+                        .inspect_err(|e| tracing::error!("Failed to parse about.md for mod: {e}"))
+                        .map_err(|e| {
+                            ModZipError::InvalidModJson(format!("Failed to read about.md: {e}"))
+                        })?,
+                );
+            } else if name.eq("changelog.md") {
+                if file.size() > MAX_MARKDOWN_FILE_SIZE {
+                    return Err(ModZipError::InvalidModJson(format!(
+                        "changelog.md is too large (max {} MB)",
+                        MAX_MARKDOWN_FILE_SIZE / 1_000_000
+                    )));
+                }
+
+                json.changelog = Some(
+                    parse_zip_entry_to_str(&mut file, MAX_MARKDOWN_FILE_SIZE)
+                        .inspect_err(|e| tracing::error!("Failed to parse changelog.md: {e}"))
+                        .map_err(|e| {
+                            ModZipError::InvalidModJson(format!("Failed to read changelog.md: {e}"))
+                        })?,
+                );
+            } else if name == "logo.png" {
+                if store_image {
+                    json.logo = mod_zip::extract_mod_logo(&mut file)?;
+                } else {
+                    mod_zip::validate_mod_logo(&mut file)?;
                 }
             }
         }
@@ -576,7 +582,7 @@ impl ModJson {
 
         if let Some(l) = &self.links {
             if let Some(community) = &l.community
-                && let Err(e) = Url::parse(community)
+                && let Err(e) = validate_link(community)
             {
                 return Err(ModZipError::InvalidModJson(format!(
                     "Invalid community URL: {}. Reason: {}",
@@ -584,7 +590,7 @@ impl ModJson {
                 )));
             }
             if let Some(homepage) = &l.homepage
-                && let Err(e) = Url::parse(homepage)
+                && let Err(e) = validate_link(homepage)
             {
                 return Err(ModZipError::InvalidModJson(format!(
                     "Invalid homepage URL: {}. Reason: {}",
@@ -592,13 +598,22 @@ impl ModJson {
                 )));
             }
             if let Some(source) = &l.source
-                && let Err(e) = Url::parse(source)
+                && let Err(e) = validate_link(source)
             {
                 return Err(ModZipError::InvalidModJson(format!(
                     "Invalid source URL: {}. Reason: {}",
                     source, e
                 )));
             }
+        }
+
+        if let Some(repository) = &self.repository
+            && let Err(e) = validate_link(repository)
+        {
+            return Err(ModZipError::InvalidModJson(format!(
+                "Invalid repository URL: {}. Reason: {}",
+                repository, e
+            )));
         }
 
         if !self.windows
@@ -623,7 +638,10 @@ fn parse_zip_entry_to_str<R: Read>(file: &mut ZipFile<R>, limit: u64) -> Result<
         Ok(_) => Ok(string),
         Err(e) => {
             tracing::error!("{}", e);
-            Err(format!("Failed to parse {}", file.name()))
+            Err(format!(
+                "Failed to parse {}",
+                file.name().unwrap_or_default()
+            ))
         }
     }
 }
@@ -728,4 +746,14 @@ fn validate_vec_string(vec: &Vec<String>) -> Result<(), ValidationError> {
         }
     }
     Ok(())
+}
+
+fn validate_link(link: &str) -> Result<(), String> {
+    match Url::parse(link) {
+        Err(e) => Err(e.to_string()),
+        Ok(url) if !matches!(url.scheme(), "http" | "https") => {
+            Err("Invalid URL scheme".to_owned())
+        }
+        _ => Ok(()),
+    }
 }
