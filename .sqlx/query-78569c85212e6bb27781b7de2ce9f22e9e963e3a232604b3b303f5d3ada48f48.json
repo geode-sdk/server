@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO developers(username, display_name, github_user_id)\n        VALUES ($1, $1, $2)\n        RETURNING\n            id,\n            username,\n            display_name,\n            verified,\n            admin,\n            github_user_id as github_id",
+  "query": "INSERT INTO developers(username, display_name, github_user_id)\n        VALUES ($1, $1, $2)\n        ON CONFLICT (github_user_id) DO UPDATE\n            SET username = EXCLUDED.username\n        RETURNING\n            id,\n            username,\n            display_name,\n            verified,\n            admin,\n            github_user_id as github_id",
   "describe": {
     "columns": [
       {
@@ -85,5 +85,5 @@
       false
     ]
   },
-  "hash": "ef99dae03ba65d4f0cb2c81e1460f4350aa059506c65c84df6445310feae9669"
+  "hash": "78569c85212e6bb27781b7de2ce9f22e9e963e3a232604b3b303f5d3ada48f48"
 }
