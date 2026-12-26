@@ -45,7 +45,6 @@ struct AddDevPayload {
 
 #[derive(Deserialize, ToSchema)]
 struct DeveloperUpdatePayload {
-    admin: Option<bool>,
     verified: Option<bool>,
 }
 
@@ -658,19 +657,13 @@ pub async fn update_developer(
     let dev = auth.developer()?;
     auth.check_admin()?;
 
-    if payload.admin.is_none() && payload.verified.is_none() {
+    if payload.verified.is_none() {
         return Err(ApiError::BadRequest(
             "Specify at least one param to modify".into(),
         ));
     }
 
     let mut pool = data.db().acquire().await?;
-
-    if payload.admin.is_some() && dev.id == path.id {
-        return Err(ApiError::BadRequest(
-            "Can't override your own admin status".into(),
-        ));
-    }
 
     let updating = {
         if dev.id == path.id {
@@ -685,7 +678,7 @@ pub async fn update_developer(
     let result = developers::update_status(
         path.id,
         payload.verified.unwrap_or(updating.verified),
-        payload.admin.unwrap_or(updating.admin),
+        updating.admin,
         &mut pool,
     )
     .await?;
