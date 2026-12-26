@@ -10,7 +10,7 @@ serve-static = ["dep:actix-files"]
 actix-cors = "0.7"
 actix-files = { version = "0.7", optional = true }
 actix-multipart = "0.8"
-actix-web = "4.10"
+actix-web = "4.25"
 ammonia = "4"
 anyhow = "1.0"
 bytes = "1.11"
@@ -55,9 +55,8 @@ utoipa = { version = "5.4.0", features = ["actix_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { version = "9.0.2", features = ["actix-web"] }
 uuid = { version = "1.8", features = ["v4", "fast-rng", "macro-diagnostics"] }
 validator = { version = "0.21.0", features = ["derive"] }
-zip = "8.6.0"
-# have to do this until https://github.com/durch/rust-s3/pull/452 is merged :(
-rust-s3 = { git = "https://github.com/w4nderlust/rust-s3", rev = "2936eb7", default-features = false, features = [
+zip = "9.10.0"
+rust-s3 = { version = "0.39.0", default-features = false, features = [
     "tokio-rustls-tls",
     "fail-on-err",
 ] }
