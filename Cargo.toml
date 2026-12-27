@@ -7,19 +7,31 @@ edition = "2024"
 serve-static = ["dep:actix-files"]
 
 [dependencies]
-argon2 = "0.6.0"
 actix-cors = "0.7"
 actix-files = { version = "0.7", optional = true }
 actix-multipart = "0.8"
 actix-web = "4.25"
 ammonia = "4"
 anyhow = "1.0"
+argon2 = "0.6.0"
+base64 = "0.22"
 bytes = "1.11"
+chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 dotenvy = "0.15"
 futures = "0.3"
+getrandom = "0.4"
 html2text = "0.17.1"
+idna = "1.1.0"
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+    "webp",
+    "rayon",
+] }
+ipnetwork = "0.21"
+jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }
 lettre = { version = "0.11.23", default-features = false, features = [
     "builder",
     "hostname",
@@ -29,14 +41,11 @@ lettre = { version = "0.11.23", default-features = false, features = [
     "rustls-platform-verifier",
     "tracing",
 ] }
-image = { version = "0.25", default-features = false, features = [
-    "png",
-    "jpeg",
-    "webp",
-    "rayon",
-] }
+maud = "0.27.0"
 moka = { version = "0.12.13", features = ["future"] }
-parking_lot = "0.12.5"
+parking_lot = "0.13"
+phc = "0.6.1"
+rand = "0.10.5"
 regex = "1.10"
 reqwest = { version = "0.13", features = [
     "gzip",
@@ -45,6 +54,10 @@ reqwest = { version = "0.13", features = [
     "zstd",
     "json",
     "query",
+] }
+rust-s3 = { version = "0.39.0", default-features = false, features = [
+    "tokio-rustls-tls",
+    "fail-on-err",
 ] }
 semver = "1.0"
 serde = { version = "1.0", features = ["derive"] }
@@ -59,6 +72,7 @@ sqlx = { version = "0.9", features = [
 ] }
 thiserror = "2.0.12"
 tokio = { version = "1.44", features = ["rt", "macros", "rt-multi-thread"] }
+totp-rs = { version = "6.0.0", features = ["gen_secret", "otpauth", "zeroize"] }
 tracing = "0.1"
 tracing-actix-web = "0.7"
 tracing-subscriber = { version = "0.3", features = [
@@ -66,32 +80,18 @@ tracing-subscriber = { version = "0.3", features = [
     "fmt",
     "json",
 ] }
+unicode-normalization = "0.1.26"
 url = "2.5.8"
 urlencoding = "2.1.3"
-utoipa = { version = "5.4.0", features = ["actix_extras", "chrono", "uuid"] }
-utoipa-swagger-ui = { version = "9.0.2", features = ["actix-web"] }
+utoipa = { version = "6.0", features = ["actix_extras", "chrono", "uuid"] }
+utoipa-swagger-ui = { version = "10.0.2", features = ["actix-web"] }
 uuid = { version = "1.8", features = ["v4", "fast-rng", "macro-diagnostics"] }
 validator = { version = "0.21.0", features = ["derive"] }
-zip = "9.10.0"
-rust-s3 = { version = "0.39.0", default-features = false, features = [
-    "tokio-rustls-tls",
-    "fail-on-err",
-] }
-maud = "0.27.0"
-phc = "0.6.1"
-idna = "1.1.0"
-unicode-normalization = "0.1.26"
-ipnetwork = "0.21"
-chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 zeroize = "1.9.2"
-base64 = "0.22"
-getrandom = "0.4"
-totp-rs = { version = "6.0.0", features = ["gen_secret", "otpauth", "zeroize"] }
-jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }
-rand = "0.10.5"
+zip = "9.10.0"
+
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = "3"
 
 [profile.release]
 lto = true
-
-[target.'cfg(target_env = "musl")'.dependencies]
-mimalloc = "0.1.52"
