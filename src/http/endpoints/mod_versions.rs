@@ -9,7 +9,8 @@ use validator::Validate;
 
 use crate::config::AppData;
 use crate::database::repository::{
-    dependencies, developers, incompatibilities, mod_downloads, mod_gd_versions, mod_links, mod_tags, mod_version_provenance, mod_version_submissions, mod_versions, mods,
+    dependencies, developers, incompatibilities, mod_downloads, mod_gd_versions, mod_links,
+    mod_tags, mod_version_provenance, mod_version_submissions, mod_versions, mods,
 };
 use crate::events::mod_created::{
     NewModAcceptedEvent, NewModVersionAcceptedEvent, NewModVersionVerification,
@@ -290,7 +291,7 @@ pub async fn download_version(
         (status = 400, description = "Bad request"),
         (status = 401, description = "Unauthorized: requires a developer access token or a `geode_pub` publishing token"),
         (status = 403, description = "Forbidden: no access to the mod, or the publishing token belongs to a different mod"),
-        (status = 409, description = "Version already exists")
+        (status = 409, description = "Version already exists or locking it failed")
     ),
     security(
         ("bearer_token" = [])
@@ -306,15 +307,34 @@ pub async fn create_version(
 ) -> Result<impl Responder, ApiError> {
     payload.validate()?;
 
+    let mut the_mod = {
+        let mut pool = data.db().acquire().await?;
+
+        let id = path.into_inner();
+
+        let the_mod = mods::get_one(&id, false, &mut pool)
+            .await?
+            .ok_or(ApiError::NotFound(format!("Mod {id} not found")))?;
+
+        principal.authorize_mod(&the_mod.id, &mut pool).await?;
+        the_mod
+    };
+
+    // remove invalid characters from link - they break the location header on download
+    let download_link: String = payload
+        .download_link
+        .chars()
+        .filter(|c| c.is_ascii() && *c != '\0')
+        .collect();
+
+    let bytes = download_mod(
+        data.check_dns_http_client(),
+        &download_link,
+        data.max_download_mb(),
+    )
+    .await?;
+
     let mut pool = data.db().acquire().await?;
-
-    let id = path.into_inner();
-
-    let mut the_mod = mods::get_one(&id, false, &mut pool)
-        .await?
-        .ok_or(ApiError::NotFound(format!("Mod {id} not found")))?;
-
-    principal.authorize_mod(&the_mod.id, &mut pool).await?;
 
     let versions = mod_versions::get_for_mod(
         &the_mod.id,
@@ -340,19 +360,6 @@ pub async fn create_version(
         _ => principal.as_dev().verified,
     };
 
-    // remove invalid characters from link - they break the location header on download
-    let download_link: String = payload
-        .download_link
-        .chars()
-        .filter(|c| c.is_ascii() && *c != '\0')
-        .collect();
-
-    let bytes = download_mod(
-        data.check_dns_http_client(),
-        &download_link,
-        data.max_download_mb(),
-    )
-    .await?;
     let json = ModJson::from_zip(&bytes, &download_link, make_accepted)
         .inspect_err(|e| tracing::error!("Failed to parse mod.json: {e}"))?;
     if json.id != the_mod.id {
@@ -374,8 +381,7 @@ pub async fn create_version(
     let mut tx = pool.begin().await?;
 
     let mut version: ModVersion = if versions.is_empty() {
-        mod_versions::create_from_json(&json, make_accepted, &mut tx)
-            .await?
+        mod_versions::create_from_json(&json, make_accepted, &mut tx).await?
     } else {
         let latest = versions.first().unwrap();
         let latest_version = semver::Version::parse(&latest.version)
@@ -403,14 +409,20 @@ pub async fn create_version(
         }
 
         if latest.status == ModVersionStatusEnum::Pending {
+            let locked = mod_versions::lock_for_update(latest.id, &mut tx).await?;
+            if locked.is_none_or(|x| x.status != latest.status || x.hash != latest.hash) {
+                return Err(ApiError::Conflict(
+                    "Failed to lock mod for update, please try again".into(),
+                ));
+            }
+
             // clear everything and update the version
             dependencies::clear(latest.id, &mut tx).await?;
             incompatibilities::clear(latest.id, &mut tx).await?;
             mod_gd_versions::clear(latest.id, &mut tx).await?;
             mod_versions::update_pending_version(latest.id, &json, make_accepted, &mut tx).await?
         } else {
-            mod_versions::create_from_json(&json, make_accepted, &mut tx)
-                .await?
+            mod_versions::create_from_json(&json, make_accepted, &mut tx).await?
         }
     };
 
@@ -429,7 +441,8 @@ pub async fn create_version(
             .map(|x| x.into_response())
             .collect(),
     );
-    version.provenance = mod_version_provenance::set(version.id, principal.provenance(), &mut tx).await?;
+    version.provenance =
+        mod_version_provenance::set(version.id, principal.provenance(), &mut tx).await?;
 
     if make_accepted {
         if let Some(links) = json.links.clone() {
@@ -511,7 +524,8 @@ pub async fn create_version(
         (status = 400, description = "Bad request"),
         (status = 401, description = "Unauthorized"),
         (status = 403, description = "Forbidden - Admin only"),
-        (status = 404, description = "Mod or version not found")
+        (status = 404, description = "Mod or version not found"),
+        (status = 409, description = "Mod has been updated during the hash check")
     ),
     security(
         ("bearer_token" = [])
@@ -526,68 +540,82 @@ pub async fn update_version(
     auth: Auth,
 ) -> Result<impl Responder, ApiError> {
     let dev = auth.developer()?;
+    auth.check_admin()?;
 
-    let mut pool = data.db().acquire().await?;
+    // mod could be getting downloaded below, so keep this scoped to not
+    // hog up a db connection
+    let (the_mod, version) = {
+        let mut pool = data.db().acquire().await?;
+        let the_mod = mods::get_one(&path.id, false, &mut pool)
+            .await?
+            .ok_or(ApiError::NotFound(format!("Mod {} not found", path.id)))?;
 
-    let the_mod = mods::get_one(&path.id, false, &mut pool)
-        .await?
-        .ok_or(ApiError::NotFound(format!("Mod {} not found", path.id)))?;
+        let version = mod_versions::get_by_version_str(&the_mod.id, &path.version, &mut pool)
+            .await?
+            .ok_or(ApiError::NotFound(format!(
+                "Version {} not found",
+                path.version
+            )))?;
+
+        if version.status == payload.status {
+            return Ok(HttpResponse::NoContent());
+        }
+
+        if !version.status.can_transition_to(payload.status) {
+            return Err(ApiError::BadRequest(format!(
+                "Cannot change version status from {} to {}",
+                version.status, payload.status
+            )));
+        }
+
+        (the_mod, version)
+    };
+
     let mod_id = the_mod.id.clone();
 
-    if !dev.admin {
-        return Err(ApiError::Authorization);
-    }
+    let is_accepting_mod = matches!(
+        version.status,
+        ModVersionStatusEnum::Pending | ModVersionStatusEnum::Rejected
+    ) && payload.status == ModVersionStatusEnum::Accepted;
 
-    let version = mod_versions::get_by_version_str(&the_mod.id, &path.version, &mut pool)
+    let bytes = if is_accepting_mod {
+        Some(
+            mod_zip::download_mod_hash_comp(
+                data.check_dns_http_client(),
+                &version.download_link,
+                &version.hash,
+                data.max_download_mb(),
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    let mut s3_task: Option<S3WorkerTask> = None;
+    let mut pool = data.db().acquire().await?;
+    let mut tx = pool.begin().await?;
+
+    let locked = mod_versions::lock_for_update(version.id, &mut tx)
         .await?
         .ok_or(ApiError::NotFound(format!(
             "Version {} not found",
             path.version
         )))?;
 
-    if version.status == payload.status {
-        return Ok(HttpResponse::NoContent());
+    if locked.hash != version.hash || locked.status != version.status {
+        return Err(ApiError::Conflict(
+            "Mod was updated during hash check. Please re-check the mod and try again.".into(),
+        ));
     }
 
-    if !version.status.can_transition_to(payload.status) {
-        return Err(ApiError::BadRequest(format!(
-            "Cannot change version status from {} to {}",
-            version.status, payload.status
-        )));
-    }
+    let approved_count = ModVersion::get_accepted_count(version.mod_id.as_str(), &mut tx).await?;
 
-    let approved_count = ModVersion::get_accepted_count(version.mod_id.as_str(), &mut pool).await?;
-    let mut tx = pool.begin().await?;
-
-    let old_status = version.status;
-    let version = mod_versions::update_version_status(
-        version,
-        payload.status,
-        payload.info.as_deref(),
-        &dev,
-        &mut tx,
-    )
-    .await?;
-
-    let mut s3_task: Option<S3WorkerTask> = None;
-
-    if matches!(
-        old_status,
-        ModVersionStatusEnum::Pending | ModVersionStatusEnum::Rejected
-    ) && version.status == ModVersionStatusEnum::Accepted
-    {
+    if let Some(bytes) = bytes {
         if approved_count == 0 {
             // Used to push new mods to the top of the "Recently created" list
             mods::touch_created_at(&the_mod.id, &mut tx).await?;
         }
-
-        let bytes = mod_zip::download_mod_hash_comp(
-            data.check_dns_http_client(),
-            &version.download_link,
-            &version.hash,
-            data.max_download_mb(),
-        )
-        .await?;
 
         if !mod_versions::has_newer_accepted(&mod_id, version.id, &mut tx).await? {
             let json = ModJson::from_zip(&bytes, &version.download_link, true)?;
@@ -641,6 +669,15 @@ pub async fn update_version(
             .await?;
         }
     }
+
+    let version = mod_versions::update_version_status(
+        version,
+        payload.status,
+        payload.info.as_deref(),
+        &dev,
+        &mut tx,
+    )
+    .await?;
 
     tx.commit().await?;
 
