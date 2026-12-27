@@ -9,7 +9,7 @@ use crate::types::{
 };
 use chrono::{DateTime, Utc};
 use semver::Version;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 
 #[derive(sqlx::FromRow)]
 struct ModVersionRow {
@@ -62,6 +62,11 @@ impl ModVersionRow {
             provenance: None,
         }
     }
+}
+
+pub struct LockedModVersionRow {
+    pub status: ModVersionStatusEnum,
+    pub hash: String,
 }
 
 #[tracing::instrument(skip_all, fields(mod_id = %mod_id, version = %version))]
@@ -430,4 +435,23 @@ pub async fn update_managed_download_link(
     .inspect_err(|e| tracing::error!("{:?}", e))?;
 
     Ok(())
+}
+
+pub async fn lock_for_update(
+    id: i32,
+    tx: &mut Transaction<'_, Postgres>,
+) -> Result<Option<LockedModVersionRow>, DatabaseError> {
+    sqlx::query_as!(
+        LockedModVersionRow,
+        r#"SELECT mv.hash, mvs.status as "status: _"
+        FROM mod_versions mv
+        INNER JOIN mod_version_statuses mvs ON mvs.mod_version_id = mv.id
+        WHERE mv.id = $1
+        FOR UPDATE OF mv, mvs"#,
+        id
+    )
+    .fetch_optional(&mut **tx)
+    .await
+    .inspect_err(|e| tracing::error!("{:?}", e))
+    .map_err(|e| e.into())
 }
