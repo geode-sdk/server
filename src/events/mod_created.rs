@@ -35,7 +35,7 @@ impl DiscordWebhook for NewModAcceptedEvent {
     fn to_discord_webhook(&self) -> DiscordMessage {
         DiscordMessage::new().embed(
             &format!("✅ New mod: {} {}", self.name, self.version),
-            Some(&format!("https://geode-sdk.org/mods/{}\n\nOwned by [{}](https://github.com/{})\nAccepted by [{}](https://github.com/{})",
+            Some(&format!("https://geode-sdk.org/mods/{}\n\nOwned by [{}](https://geode-sdk.org/developers/{})\nAccepted by [{}](https://geode-sdk.org/developers/{})",
                           self.id, self.owner.display_name, self.owner.username, self.verified_by.display_name, self.verified_by.username)),
             Some(&format!("{}/v1/mods/{}/logo", self.base_url, self.id)),
         )
@@ -47,7 +47,7 @@ impl DiscordWebhook for NewModVersionAcceptedEvent {
         let accepted_msg = match &self.verified {
             NewModVersionVerification::VerifiedDev => String::from("Developer is verified"),
             NewModVersionVerification::Admin(admin) => format!(
-                "Accepted by [{}](https://github.com/{})",
+                "Accepted by [{}](https://geode-sdk.org/developers/{})",
                 admin.display_name, admin.username
             ),
         };
@@ -55,7 +55,7 @@ impl DiscordWebhook for NewModVersionAcceptedEvent {
         DiscordMessage::new().embed(
             &format!("⬆️ Updated {} to {}", self.name, self.version),
             Some(&format!(
-                "https://geode-sdk.org/mods/{}\n\nOwned by [{}](https://github.com/{})\n{}",
+                "https://geode-sdk.org/mods/{}\n\nOwned by [{}](https://geode-sdk.org/developers/{})\n{}",
                 self.id, self.owner.display_name, self.owner.username, accepted_msg
             )),
             Some(&format!(
@@ -71,7 +71,7 @@ impl DiscordWebhook for NewUnverifiedModVersionCreated {
         DiscordMessage::new().embed(
             &format!("✅ New mod version pending: {} {}", self.name, self.version),
             Some(&format!(
-                "https://geode-sdk.org/mods/{}?version={}\n\nOwned by [{}](https://github.com/{})",
+                "https://geode-sdk.org/mods/{}?version={}\n\nOwned by [{}](https://geode-sdk.org/developers/{})",
                 self.id, self.version, self.owner.display_name, self.owner.username
             )),
             None,
