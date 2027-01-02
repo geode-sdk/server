@@ -206,8 +206,8 @@ impl ModVersion {
             counter_q.push(sql);
             q.push_bind(GDVersionEnum::All);
             counter_q.push_bind(GDVersionEnum::All);
-            q.push(" ");
-            counter_q.push(" ");
+            q.push(") ");
+            counter_q.push(") ");
         }
         if !query.platforms.is_empty() {
             let sql = "AND mgv.platform IN (";
